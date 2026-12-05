@@ -44,9 +44,9 @@ async function loadModel() {
   if (generator) return;
 
   addMessage(
-    "Loading Qwen AI. The first download may take a while. Please keep this page open.",
-    "ai"
-  );
+  "Loading Astra AI by Abhinav Soni... The first download may take a while. Please keep this page open.",
+  "ai"
+);
 
   const { pipeline, env } = await import(
     "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1"
@@ -64,7 +64,7 @@ async function loadModel() {
     }
   );
 
-  addMessage("MYAI is ready! Ask me anything. 🧠", "ai");
+  addMessage("Astra AI 🧠", "ai");
 }
 
 async function sendMessage() {
