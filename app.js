@@ -91,7 +91,7 @@ async function sendMessage() {
     await loadModel();
 
     const result = await generator(history, {
-      max_new_tokens: 128,
+      max_new_tokens: 48,
       temperature: 0.7,
       do_sample: true
     });
