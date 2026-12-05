@@ -1,7 +1,19 @@
 
+const MODEL = "onnx-community/Qwen2.5-0.5B-Instruct";
+
+let generator = null;
+let isGenerating = false;
+
 const chat = document.getElementById("chat");
 const form = document.getElementById("chat-form");
 const input = document.getElementById("message");
+
+const history = [
+  {
+    role: "system",
+    content: "You are MYAI, a helpful, friendly and knowledgeable personal AI assistant. Give clear and useful answers."
+  }
+];
 
 function addMessage(text, sender) {
   const message = document.createElement("div");
@@ -24,21 +36,104 @@ function addMessage(text, sender) {
 
   chat.appendChild(message);
   chat.scrollTop = chat.scrollHeight;
+
+  return message;
+}
+
+async function loadModel() {
+  if (generator) return;
+
+  addMessage(
+    "Loading Qwen AI. The first download may take a while. Please keep this page open.",
+    "ai"
+  );
+
+  const { pipeline, env } = await import(
+    "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1"
+  );
+
+  env.useBrowserCache = true;
+  env.useWasmCache = true;
+  env.allowLocalModels = false;
+
+  generator = await pipeline(
+    "text-generation",
+    MODEL,
+    {
+      dtype: "q4"
+    }
+  );
+
+  addMessage("MYAI is ready! Ask me anything. 🧠", "ai");
+}
+
+async function sendMessage() {
+  const prompt = input.value.trim();
+
+  if (!prompt || isGenerating) return;
+
+  input.value = "";
+  addMessage(prompt, "user");
+
+  history.push({
+    role: "user",
+    content: prompt
+  });
+
+  isGenerating = true;
+
+  const loadingMessage = addMessage(
+    "Thinking...",
+    "ai"
+  );
+
+  try {
+    await loadModel();
+
+    const result = await generator(history, {
+      max_new_tokens: 128,
+      temperature: 0.7,
+      do_sample: true
+    });
+
+    const generated = result[0].generated_text;
+
+    let answer;
+
+    if (Array.isArray(generated)) {
+      const lastMessage = generated[generated.length - 1];
+      answer = lastMessage.content;
+    } else {
+      answer = generated;
+    }
+
+    if (!answer || typeof answer !== "string") {
+      throw new Error("Could not read the AI response.");
+    }
+
+    history.push({
+      role: "assistant",
+      content: answer
+    });
+
+    loadingMessage.textContent = answer;
+
+  } catch (error) {
+    console.error(error);
+
+    loadingMessage.textContent =
+      "Sorry! Model loading or generation failed. Please try again.";
+
+    if (history[history.length - 1]?.role === "user") {
+      history.pop();
+    }
+
+  } finally {
+    isGenerating = false;
+  }
 }
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-
-  const text = input.value.trim();
-  if (!text) return;
-
-  addMessage(text, "user");
-  input.value = "";
-
-  setTimeout(() => {
-    addMessage(
-      "I'm MYAI! My local AI brain is being prepared. 🧠",
-      "ai"
-    );
-  }, 400);
+  sendMessage();
 });
