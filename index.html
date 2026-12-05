@@ -4,41 +4,275 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#101522">
-  <title>MYAI - Your Personal AI</title>
-  <link rel="stylesheet" href="style.css">
+  <meta name="theme-color" content="#212121">
+
+  <title>Astra AI - By Abhinav Soni</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #212121;
+      color: #ececec;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    .app {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      max-width: 1000px;
+      margin: auto;
+    }
+
+    /* Header */
+
+    .header {
+      height: 65px;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #383838;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      width: 38px;
+      height: 38px;
+      background: #10a37f;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 21px;
+      font-weight: bold;
+      color: white;
+    }
+
+    .brand h1 {
+      font-size: 18px;
+      margin: 0;
+      font-weight: 650;
+    }
+
+    .brand p {
+      font-size: 11px;
+      color: #999;
+      margin: 2px 0 0;
+    }
+
+    .status {
+      color: #5ee0ae;
+      border: 1px solid #287b60;
+      border-radius: 20px;
+      padding: 5px 11px;
+      font-size: 11px;
+    }
+
+    /* Chat area */
+
+    .chat {
+      flex: 1;
+      overflow-y: auto;
+      padding: 25px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scroll-behavior: smooth;
+    }
+
+    .welcome {
+      margin: auto;
+      text-align: center;
+      padding: 30px 15px;
+      max-width: 550px;
+    }
+
+    .welcome-icon {
+      width: 65px;
+      height: 65px;
+      margin: 0 auto 20px;
+      border-radius: 22px;
+      background: #10a37f;
+      display: grid;
+      place-items: center;
+      font-size: 32px;
+    }
+
+    .welcome h2 {
+      font-size: 27px;
+      margin: 0 0 10px;
+    }
+
+    .welcome p {
+      color: #a0a0a0;
+      line-height: 1.6;
+      font-size: 14px;
+    }
+
+    .welcome small {
+      display: inline-block;
+      margin-top: 15px;
+      color: #777;
+      font-size: 12px;
+    }
+
+    /* Message styling */
+
+    #chat > div:not(.welcome) {
+      line-height: 1.6;
+      font-size: 15px;
+    }
+
+    /* Input area */
+
+    .input-area {
+      padding: 15px 18px 22px;
+      border-top: 1px solid #383838;
+      flex-shrink: 0;
+    }
+
+    .input-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      max-width: 850px;
+      margin: auto;
+      background: #303030;
+      border: 1px solid #454545;
+      border-radius: 25px;
+      padding: 8px 9px 8px 18px;
+    }
+
+    .input-box:focus-within {
+      border-color: #777;
+    }
+
+    .input-box input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: white;
+      font-size: 15px;
+      padding: 10px 0;
+    }
+
+    .input-box input::placeholder {
+      color: #999;
+    }
+
+    .send-button {
+      width: 43px;
+      height: 43px;
+      border: none;
+      border-radius: 50%;
+      background: #10a37f;
+      color: white;
+      font-size: 23px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .send-button:active {
+      transform: scale(0.94);
+    }
+
+    .footer-note {
+      text-align: center;
+      font-size: 10px;
+      color: #777;
+      margin-top: 11px;
+    }
+
+    @media (min-width: 700px) {
+      .chat {
+        padding-left: 60px;
+        padding-right: 60px;
+      }
+
+      .header {
+        padding: 0 35px;
+      }
+    }
+  </style>
 </head>
+
 <body>
+
   <main class="app">
+
     <header class="header">
-      <div class="logo">M</div>
-      <div>
-        <h1>MYAI</h1>
-        <p>Your personal AI assistant</p>
+      <div class="brand">
+        <div class="logo">A</div>
+
+        <div>
+          <h1>Astra AI</h1>
+          <p>By Abhinav Soni</p>
+        </div>
       </div>
-      <span class="status">LOCAL</span>
+
+      <span class="status">● LOCAL AI</span>
     </header>
 
     <section id="chat" class="chat">
+
       <div class="welcome">
-        <h2>Hello! 👋</h2>
-        <p>I'm MYAI. Your personal AI assistant.</p>
-        <p>My local brain is coming soon!</p>
+        <div class="welcome-icon">✦</div>
+
+        <h2>How can I help you today?</h2>
+
+        <p>
+          I'm Astra AI, your personal AI assistant.
+          Ask me anything and let's explore ideas together.
+        </p>
+
+        <small>Powered by a locally running AI model</small>
       </div>
+
     </section>
 
-    <form id="chat-form" class="input-area">
-      <input
-        id="message"
-        type="text"
-        placeholder="Message MYAI..."
-        autocomplete="off"
-        required
-      >
-      <button type="submit">➤</button>
-    </form>
+    <footer class="input-area">
+
+      <form id="chat-form" class="input-box">
+
+        <input
+          id="message"
+          type="text"
+          placeholder="Message Astra AI..."
+          autocomplete="off"
+          required
+        >
+
+        <button
+          type="submit"
+          class="send-button"
+          aria-label="Send message"
+        >↑</button>
+
+      </form>
+
+      <div class="footer-note">
+        Astra AI can make mistakes. Check important information.
+      </div>
+
+    </footer>
+
   </main>
 
   <script src="app.js"></script>
+
 </body>
 </html>
