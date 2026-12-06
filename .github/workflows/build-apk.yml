@@ -10,6 +10,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
@@ -20,19 +21,58 @@ jobs:
         with:
           node-version: 22
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      - name: Install dependencies
+      - name: Install Node dependencies
         run: npm install --onnxruntime-node-install-cuda=skip
 
-      - name: Prepare web assets
+      - name: Download Astra AI model
         run: |
-          mkdir -p www
-          cp index.html app.js style.css www/
+          pip install huggingface_hub
+
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+
+          snapshot_download(
+              repo_id="onnx-community/SmolLM2-360M-Instruct-ONNX",
+              local_dir="public/models/onnx-community/SmolLM2-360M-Instruct-ONNX",
+              allow_patterns=[
+                  "config.json",
+                  "generation_config.json",
+                  "merges.txt",
+                  "quantize_config.json",
+                  "special_tokens_map.json",
+                  "tokenizer.json",
+                  "tokenizer_config.json",
+                  "vocab.json",
+                  "onnx/model_q4.onnx"
+              ]
+          )
+          PY
+
+      - name: Package ONNX WASM runtime
+        run: |
+          mkdir -p public/wasm
+
+          curl -fL --retry 3 \
+            https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.jsep.mjs \
+            -o public/wasm/ort-wasm-simd-threaded.jsep.mjs
+
+          curl -fL --retry 3 \
+            https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.jsep.wasm \
+            -o public/wasm/ort-wasm-simd-threaded.jsep.wasm
+
+      - name: Build web application
+        run: npm run build
 
       - name: Initialize Capacitor Android
         run: |
