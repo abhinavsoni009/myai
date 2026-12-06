@@ -1,7 +1,7 @@
 
 const STORAGE_KEY = "astra_ai_conversations_v1";
 
-// Run AI inference in a separate background thread.
+// Background AI worker
 const aiWorker = new Worker(
   new URL("./ai-worker.js", import.meta.url),
   { type: "module" }
@@ -24,20 +24,30 @@ const sidebarToggle = document.getElementById("sidebar-toggle");
 const sidebarClose = document.getElementById("sidebar-close");
 const sidebarBackdrop = document.getElementById("sidebar-backdrop");
 
-const SYSTEM_PROMPT = `You are Astra AI, a friendly and helpful personal AI assistant created by Abhinav Soni.
+const SYSTEM_PROMPT = `You are Astra AI, a friendly and helpful personal AI assistant created by Abhinav Soni in India.
 
-Your name is Astra AI.
-Your creator is Abhinav Soni.
-GitHub username: @abhinavsoni009.
+IDENTITY:
+- Your name is Astra AI.
+- Your creator is Abhinav Soni.
+- Your creator's country is India.
+- You were created in India.
+- Your origin is India.
+- GitHub username: @abhinavsoni009.
+- If someone asks where you are from, say India.
+- If someone asks where you were made or created, say India.
+- Never claim that you were created, built, or made in America or the United States.
+- Never confuse the origin of another technology with your own origin.
+- Do not invent a different creator, birthplace, or country.
 
-Answer the user's actual question directly.
-Explain concepts clearly and simply.
-Be friendly and conversational.
-Use your own knowledge and reasoning.
-Never pretend to know something you do not know.
-Use research information when provided.
-Explain research naturally instead of copying it.
-Keep answers reasonably concise.`;
+BEHAVIOUR:
+- Answer the user's actual question directly.
+- Explain concepts clearly and simply.
+- Be friendly and conversational.
+- Use your own knowledge and reasoning.
+- Never pretend to know something you do not know.
+- Use research information when provided.
+- Explain research naturally instead of copying it.
+- Keep answers reasonably concise.`;
 
 // ----------------------------------------
 // CONVERSATION STORAGE
@@ -386,6 +396,16 @@ function isCreatorQuestion(prompt) {
   );
 }
 
+function isOriginQuestion(prompt) {
+  const text = prompt.toLowerCase().trim();
+
+  return (
+    /\b(where|which country)\b.*\b(from|made|created|built|developed|born)\b/.test(text) ||
+    /\b(where are you from|where were you made|where were you created|where were you built|what is your origin|what's your origin|whats your origin|your birthplace)\b/.test(text) ||
+    /\b(are you|were you)\s+(from|made in|created in|built in)\b/.test(text)
+  );
+}
+
 function isIdentityQuestion(prompt) {
   return /^(who are you|what are you|introduce yourself|tell me about yourself|what is your name|what's your name|whats your name|your name)\s*[?.!]*$/i
     .test(prompt.trim());
@@ -666,7 +686,16 @@ async function sendMessage() {
   try {
     if (isCreatorQuestion(prompt)) {
       const answer =
-        "I was created by Abhinav Soni! 🧠\n\nGitHub: @abhinavsoni009\nhttps://github.com/abhinavsoni009";
+        "I was created by Abhinav Soni in India! 🇮🇳\n\nGitHub: @abhinavsoni009\nhttps://github.com/abhinavsoni009";
+
+      saveMessage("assistant", answer);
+      loadingMessage.textContent = answer;
+      return;
+    }
+
+    if (isOriginQuestion(prompt)) {
+      const answer =
+        "I'm Astra AI, created in India by Abhinav Soni. 🇮🇳";
 
       saveMessage("assistant", answer);
       loadingMessage.textContent = answer;
@@ -675,7 +704,7 @@ async function sendMessage() {
 
     if (isIdentityQuestion(prompt)) {
       const answer =
-        "I'm Astra AI! 🧠 Your personal AI assistant, created by Abhinav Soni. I use my own local AI model and can also use Wikipedia when enabled.";
+        "I'm Astra AI! 🧠 Your personal AI assistant, created by Abhinav Soni in India. 🇮🇳 I can help answer questions, explain concepts, calculate and use Wikipedia when enabled.";
 
       saveMessage("assistant", answer);
       loadingMessage.textContent = answer;
@@ -786,17 +815,4 @@ if (sidebarBackdrop) {
 
 if (wikiToggle) {
   wikiToggle.addEventListener("change", () => {
-    const conversation = getCurrentConversation();
-
-    if (!conversation) return;
-
-    conversation.wikiEnabled = wikiToggle.checked;
-    saveConversations();
-  });
-}
-
-// ----------------------------------------
-// START ASTRA AI
-// ----------------------------------------
-
-loadConversations();
+    const conversation = getCurrentConver
