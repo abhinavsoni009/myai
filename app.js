@@ -7,6 +7,7 @@ let isGenerating = false;
 const chat = document.getElementById("chat");
 const form = document.getElementById("chat-form");
 const input = document.getElementById("message");
+const wikiToggle = document.getElementById("wiki-toggle");
 
 const history = [
   {
@@ -23,10 +24,10 @@ HOW TO RESPOND:
 - Explain concepts in simple, clear language.
 - Be friendly and conversational.
 - Use examples when they help.
-- Do not automatically search Wikipedia.
-- You are the main AI assistant, not a Wikipedia search engine.
+- Use your own knowledge and reasoning.
 - Never pretend to know something you do not know.
-- If you are unsure, say so honestly.
+- If research information is provided, use it to improve your answer.
+- Do not simply copy research text. Explain it naturally.
 - Keep answers reasonably concise.`
   }
 ];
@@ -165,26 +166,7 @@ function calculateMath(expression) {
   return Number(result.toFixed(10)).toString();
 }
 
-// Detect an explicit Wikipedia request.
-function shouldSearchWikipedia(prompt) {
-  return /^(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:search|look\s+up|find)\s+(?:on\s+)?wikipedia(?:\s+for)?\b/i
-    .test(prompt.trim()) ||
-    /^wikipedia\s*:/i.test(prompt.trim());
-}
-
-// Extract the topic from the Wikipedia request.
-function cleanWikiQuery(prompt) {
-  return prompt
-    .replace(
-      /^(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:search|look\s+up|find)\s+(?:on\s+)?wikipedia(?:\s+for)?\s*/i,
-      ""
-    )
-    .replace(/^wikipedia\s*:\s*/i, "")
-    .replace(/[?!.,]+$/g, "")
-    .trim();
-}
-
-// Remove source and read-more lines.
+// Clean Wikipedia text.
 function cleanWikipediaText(text) {
   return text
     .replace(/^\s*(source|sources|read more|external links?)\s*:\s*.*$/gim, "")
@@ -192,20 +174,16 @@ function cleanWikipediaText(text) {
     .trim();
 }
 
-// Search Wikipedia only when explicitly requested.
+// Search Wikipedia.
 async function searchWikipedia(prompt) {
-  const query = cleanWikiQuery(prompt);
-
-  if (!query) return null;
-
   const searchURL = new URL(
-    "https://en.wikipedia.org/w/w/api.php"
+    "https://en.wikipedia.org/w/api.php"
   );
 
   searchURL.search = new URLSearchParams({
     action: "query",
     list: "search",
-    srsearch: query,
+    srsearch: prompt,
     srlimit: "1",
     format: "json",
     origin: "*"
@@ -286,13 +264,28 @@ async function loadModel() {
 }
 
 // Generate an answer using Astra's local AI.
-async function askLocalAI(prompt) {
+// Research is supplied as additional context when available.
+async function askLocalAI(prompt, research = null) {
   await loadModel();
 
   const recentHistory = [
     history[0],
     ...history.slice(-6)
   ];
+
+  // Add research to the current user message
+  // without changing the saved conversation history.
+  if (research && recentHistory.length > 1) {
+    const lastMessage = recentHistory[recentHistory.length - 1];
+
+    lastMessage.content =
+      prompt +
+      "\n\nAdditional research information from Wikipedia:\n" +
+      "Article: " + research.title + "\n" +
+      research.extract +
+      "\n\nUse this information to answer the user's question naturally. " +
+      "Do not mention source links.";
+  }
 
   const result = await generator(recentHistory, {
     max_new_tokens: 48,
@@ -354,7 +347,7 @@ async function sendMessage() {
     // 2. Identity questions.
     if (isIdentityQuestion(prompt)) {
       const answer =
-        "I'm Astra AI! 🧠 Your personal AI assistant, created by Abhinav Soni. I use my own local AI model to answer questions and can search Wikipedia when you ask me to.";
+        "I'm Astra AI! 🧠 Your personal AI assistant, created by Abhinav Soni. I use my own local AI model and can also use Wikipedia when that option is enabled.";
 
       history.push({
         role: "assistant",
@@ -378,50 +371,7 @@ async function sendMessage() {
       ? math.remaining
       : prompt;
 
-    // 4. Wikipedia: only on explicit request.
-    if (shouldSearchWikipedia(prompt)) {
-      try {
-        const wiki = await searchWikipedia(prompt);
-
-        if (wiki) {
-          const answer =
-            "📚 " + wiki.title + "\n\n" + wiki.extract;
-
-          history.push({
-            role: "assistant",
-            content: answer
-          });
-
-          loadingMessage.textContent = answer;
-          return;
-        }
-
-        loadingMessage.textContent =
-          "I couldn't find a suitable Wikipedia article. Try another search term.";
-
-        history.push({
-          role: "assistant",
-          content: loadingMessage.textContent
-        });
-
-        return;
-
-      } catch (wikiError) {
-        console.warn("Wikipedia error:", wikiError);
-
-        loadingMessage.textContent =
-          "Wikipedia search failed. Please check your internet connection and try again.";
-
-        history.push({
-          role: "assistant",
-          content: loadingMessage.textContent
-        });
-
-        return;
-      }
-    }
-
-    // 5. Maths-only answer.
+    // 4. Maths-only answer.
     if (mathAnswer && !remainingPrompt) {
       history.push({
         role: "assistant",
@@ -432,14 +382,42 @@ async function sendMessage() {
       return;
     }
 
+    // 5. Wikipedia mode.
+    let research = null;
+
+    if (wikiToggle.checked) {
+      loadingMessage.textContent =
+        "🌐 Searching Wikipedia...";
+
+      try {
+        research = await searchWikipedia(remainingPrompt);
+
+        if (research) {
+          loadingMessage.textContent =
+            "📚 Reading " + research.title + "...";
+        } else {
+          loadingMessage.textContent =
+            "No Wikipedia article found. I'll try using my own knowledge...";
+        }
+
+      } catch (wikiError) {
+        console.warn("Wikipedia error:", wikiError);
+
+        loadingMessage.textContent =
+          "Wikipedia unavailable. I'll answer using my local AI...";
+      }
+    }
+
     // 6. Main brain: local AI.
-    const aiPrompt = math
-      ? remainingPrompt
-      : prompt;
+    const aiPrompt = remainingPrompt || prompt;
 
-    let answer = await askLocalAI(aiPrompt);
+    loadingMessage.textContent = research
+      ? "🧠 Preparing your answer..."
+      : "Thinking...";
 
-    // Include the calculator result if the prompt also asked something else.
+    let answer = await askLocalAI(aiPrompt, research);
+
+    // Include calculator result if the prompt also asked something else.
     if (mathAnswer) {
       answer = mathAnswer + "\n\n" + answer;
     }
