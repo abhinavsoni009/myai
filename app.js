@@ -11,21 +11,23 @@ const input = document.getElementById("message");
 const history = [
   {
     role: "system",
-    content: `You are Astra AI, a personal AI assistant created by Abhinav Soni.
+    content: `You are Astra AI, a friendly and helpful personal AI assistant created by Abhinav Soni.
 
-YOUR CREATOR:
-- Name: Abhinav Soni
-- GitHub username: @abhinavsoni009
-- GitHub profile: https://github.com/abhinavsoni009
-- Project repository: https://github.com/abhinavsoni009/myai
-
-IDENTITY RULES:
+YOUR IDENTITY:
+- Your name is Astra AI.
 - Your creator is Abhinav Soni.
-- Never claim another person or company created you.
-- Be friendly, helpful, and honest.
-- Answer every part of the user's question.
-- If you don't know something, admit it.
-- Give clear, simple, and concise answers.`
+- GitHub username: @abhinavsoni009.
+
+HOW TO RESPOND:
+- Answer the user's actual question directly.
+- Explain concepts in simple, clear language.
+- Be friendly and conversational.
+- Use examples when they help.
+- Do not automatically search Wikipedia.
+- You are the main AI assistant, not a Wikipedia search engine.
+- Never pretend to know something you do not know.
+- If you are unsure, say so honestly.
+- Keep answers reasonably concise.`
   }
 ];
 
@@ -56,7 +58,7 @@ function addMessage(text, sender) {
   return message;
 }
 
-// Creator question detection.
+// Creator questions.
 function isCreatorQuestion(prompt) {
   const text = prompt.toLowerCase().trim();
 
@@ -69,12 +71,10 @@ function isCreatorQuestion(prompt) {
   );
 }
 
-// Identity question detection.
+// Identity questions.
 function isIdentityQuestion(prompt) {
-  const text = prompt.toLowerCase().trim();
-
   return /^(who are you|what are you|introduce yourself|tell me about yourself|what is your name|what's your name|whats your name|your name)\s*[?.!]*$/i
-    .test(text);
+    .test(prompt.trim());
 }
 
 // Basic maths detection.
@@ -165,22 +165,26 @@ function calculateMath(expression) {
   return Number(result.toFixed(10)).toString();
 }
 
-// Recognize ordinary chat.
-function isCasualChat(prompt) {
-  return /^(hi|hello|hey|good morning|good afternoon|good evening|thanks|thank you|bye|goodbye|how are you|what's up|tell me a joke)\b/i
-    .test(prompt.trim());
+// Detect an explicit Wikipedia request.
+function shouldSearchWikipedia(prompt) {
+  return /^(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:search|look\s+up|find)\s+(?:on\s+)?wikipedia(?:\s+for)?\b/i
+    .test(prompt.trim()) ||
+    /^wikipedia\s*:/i.test(prompt.trim());
 }
 
-// Prepare topic for Wikipedia search.
+// Extract the topic from the Wikipedia request.
 function cleanWikiQuery(prompt) {
   return prompt
-    .replace(/^(please\s+)?(can you\s+)?(could you\s+)?(tell me about|explain|describe|define|what is|what are|who is|who was|where is|when was|why is|why are|how does|how do|how is|give me information about)\s+/i, "")
-    .replace(/\b(in simple words|in detail|briefly|in short|for beginners|please explain)\b/gi, "")
+    .replace(
+      /^(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:search|look\s+up|find)\s+(?:on\s+)?wikipedia(?:\s+for)?\s*/i,
+      ""
+    )
+    .replace(/^wikipedia\s*:\s*/i, "")
     .replace(/[?!.,]+$/g, "")
     .trim();
 }
 
-// Remove source and read-more lines from Wikipedia text.
+// Remove source and read-more lines.
 function cleanWikipediaText(text) {
   return text
     .replace(/^\s*(source|sources|read more|external links?)\s*:\s*.*$/gim, "")
@@ -188,14 +192,14 @@ function cleanWikipediaText(text) {
     .trim();
 }
 
-// Search Wikipedia.
+// Search Wikipedia only when explicitly requested.
 async function searchWikipedia(prompt) {
   const query = cleanWikiQuery(prompt);
 
   if (!query) return null;
 
   const searchURL = new URL(
-    "https://en.wikipedia.org/w/api.php"
+    "https://en.wikipedia.org/w/w/api.php"
   );
 
   searchURL.search = new URLSearchParams({
@@ -242,7 +246,7 @@ async function searchWikipedia(prompt) {
   };
 }
 
-// Load local AI model.
+// Load the local AI model.
 async function loadModel() {
   if (generator) return;
 
@@ -279,6 +283,38 @@ async function loadModel() {
 
     throw error;
   }
+}
+
+// Generate an answer using Astra's local AI.
+async function askLocalAI(prompt) {
+  await loadModel();
+
+  const recentHistory = [
+    history[0],
+    ...history.slice(-6)
+  ];
+
+  const result = await generator(recentHistory, {
+    max_new_tokens: 48,
+    temperature: 0.7,
+    do_sample: true
+  });
+
+  const generated = result[0].generated_text;
+
+  let answer;
+
+  if (Array.isArray(generated)) {
+    answer = generated[generated.length - 1].content;
+  } else {
+    answer = generated;
+  }
+
+  if (!answer || typeof answer !== "string") {
+    throw new Error("Could not read the AI response.");
+  }
+
+  return answer.trim();
 }
 
 // Main message handler.
@@ -318,7 +354,7 @@ async function sendMessage() {
     // 2. Identity questions.
     if (isIdentityQuestion(prompt)) {
       const answer =
-        "I'm Astra AI! 🧠 Your personal AI assistant, created by Abhinav Soni. I can answer questions, perform calculations, and search Wikipedia for information.";
+        "I'm Astra AI! 🧠 Your personal AI assistant, created by Abhinav Soni. I use my own local AI model to answer questions and can search Wikipedia when you ask me to.";
 
       history.push({
         role: "assistant",
@@ -334,29 +370,22 @@ async function sendMessage() {
     let mathAnswer = "";
 
     if (math) {
-      const result = calculateMath(math.expression);
-      mathAnswer = "🧮 " + math.expression + " = " + result;
+      const calculated = calculateMath(math.expression);
+      mathAnswer = "🧮 " + math.expression + " = " + calculated;
     }
 
     const remainingPrompt = math
       ? math.remaining
       : prompt;
 
-    // 4. Wikipedia search.
-    if (
-      remainingPrompt &&
-      !isCasualChat(remainingPrompt)
-    ) {
+    // 4. Wikipedia: only on explicit request.
+    if (shouldSearchWikipedia(prompt)) {
       try {
-        const wiki = await searchWikipedia(remainingPrompt);
+        const wiki = await searchWikipedia(prompt);
 
         if (wiki) {
-          const wikiAnswer =
+          const answer =
             "📚 " + wiki.title + "\n\n" + wiki.extract;
-
-          const answer = mathAnswer
-            ? mathAnswer + "\n\n" + wikiAnswer
-            : wikiAnswer;
 
           history.push({
             role: "assistant",
@@ -367,12 +396,32 @@ async function sendMessage() {
           return;
         }
 
+        loadingMessage.textContent =
+          "I couldn't find a suitable Wikipedia article. Try another search term.";
+
+        history.push({
+          role: "assistant",
+          content: loadingMessage.textContent
+        });
+
+        return;
+
       } catch (wikiError) {
         console.warn("Wikipedia error:", wikiError);
+
+        loadingMessage.textContent =
+          "Wikipedia search failed. Please check your internet connection and try again.";
+
+        history.push({
+          role: "assistant",
+          content: loadingMessage.textContent
+        });
+
+        return;
       }
     }
 
-    // 5. Mathematics-only answer.
+    // 5. Maths-only answer.
     if (mathAnswer && !remainingPrompt) {
       history.push({
         role: "assistant",
@@ -383,34 +432,14 @@ async function sendMessage() {
       return;
     }
 
-    // 6. Local AI fallback.
-    await loadModel();
+    // 6. Main brain: local AI.
+    const aiPrompt = math
+      ? remainingPrompt
+      : prompt;
 
-    const recentHistory = [
-      history[0],
-      ...history.slice(-4)
-    ];
+    let answer = await askLocalAI(aiPrompt);
 
-    const result = await generator(recentHistory, {
-      max_new_tokens: 48,
-      temperature: 0.7,
-      do_sample: true
-    });
-
-    const generated = result[0].generated_text;
-
-    let answer;
-
-    if (Array.isArray(generated)) {
-      answer = generated[generated.length - 1].content;
-    } else {
-      answer = generated;
-    }
-
-    if (!answer || typeof answer !== "string") {
-      throw new Error("Could not read the AI response.");
-    }
-
+    // Include the calculator result if the prompt also asked something else.
     if (mathAnswer) {
       answer = mathAnswer + "\n\n" + answer;
     }
