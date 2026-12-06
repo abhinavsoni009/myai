@@ -1,4 +1,6 @@
 
+import { pipeline, env } from "@huggingface/transformers";
+
 const MODEL = "onnx-community/SmolLM2-360M-Instruct-ONNX";
 const STORAGE_KEY = "astra_ai_conversations_v1";
 
@@ -578,13 +580,10 @@ async function loadModel() {
   );
 
   try {
-    const { pipeline, env } = await import(
-      "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1"
-    );
-
     env.useBrowserCache = true;
     env.useWasmCache = true;
-    env.allowLocalModels = false;
+    env.allowLocalModels = true;
+    env.allowRemoteModels = true;
 
     generator = await pipeline(
       "text-generation",
@@ -801,4 +800,3 @@ if (wikiToggle) {
 // ----------------------------------------
 
 loadConversations();
-        
