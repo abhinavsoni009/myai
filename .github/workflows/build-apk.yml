@@ -63,13 +63,21 @@ jobs:
         run: |
           mkdir -p public/wasm
 
-          curl -fL --retry 3 \
-            https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.asyncify.mjs \
-            -o public/wasm/ort-wasm-simd-threaded.asyncify.mjs
+          WASM_MJS=$(find node_modules -type f \
+            -name "ort-wasm-simd-threaded.mjs" -print -quit)
 
-          curl -fL --retry 3 \
-            https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.asyncify.wasm \
-            -o public/wasm/ort-wasm-simd-threaded.asyncify.wasm
+          WASM_BINARY=$(find node_modules -type f \
+            -name "ort-wasm-simd-threaded.wasm" -print -quit)
+
+          if [ -z "$WASM_MJS" ] || [ -z "$WASM_BINARY" ]; then
+            echo "ONNX Runtime WASM files were not found."
+            exit 1
+          fi
+
+          cp "$WASM_MJS" public/wasm/
+          cp "$WASM_BINARY" public/wasm/
+
+          ls -lh public/wasm/
 
       - name: Build web application
         run: npm run build
