@@ -568,7 +568,7 @@ async function searchWikipedia(prompt) {
 }
 
 // ----------------------------------------
-// LOCAL AI - OFFLINE MODEL CONFIGURATION
+// LOCAL AI - CPU WASM CONFIGURATION
 // ----------------------------------------
 
 async function loadModel() {
@@ -586,14 +586,21 @@ async function loadModel() {
     env.allowLocalModels = true;
     env.allowRemoteModels = false;
 
-    env.localModelPath = "./models/";
+    // Model files are packaged in the app's public/models folder.
+    env.localModelPath = "/models/";
 
-    env.backends.onnx.wasm.wasmPaths = "./wasm/";
+    // Use an absolute URL so Capacitor does not resolve it
+    // relative to the JavaScript /assets/ directory.
+    env.backends.onnx.wasm.wasmPaths = "/wasm/";
+
+    // CPU WASM configuration.
+    env.backends.onnx.wasm.proxy = false;
 
     generator = await pipeline(
       "text-generation",
       MODEL,
       {
+        device: "wasm",
         dtype: "q4"
       }
     );
@@ -808,3 +815,4 @@ if (wikiToggle) {
 // ----------------------------------------
 
 loadConversations();
+  
