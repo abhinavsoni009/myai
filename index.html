@@ -5,7 +5,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#212121">
-
   <title>Astra AI</title>
 
   <style>
@@ -22,12 +21,147 @@
       overflow: hidden;
     }
 
+    button {
+      font: inherit;
+    }
+
     .app {
       height: 100%;
       display: flex;
-      flex-direction: column;
-      max-width: 1100px;
+      width: 100%;
+      max-width: 1400px;
       margin: auto;
+      position: relative;
+    }
+
+    /* Sidebar */
+
+    .sidebar {
+      width: 260px;
+      background: #171717;
+      border-right: 1px solid #333;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      padding: 14px;
+      z-index: 20;
+    }
+
+    .sidebar-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+
+    .sidebar-title {
+      font-size: 17px;
+      font-weight: 650;
+    }
+
+    .sidebar-close {
+      display: none;
+    }
+
+    .new-chat-button {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #444;
+      border-radius: 10px;
+      background: #252525;
+      color: #eee;
+      text-align: left;
+      cursor: pointer;
+      margin-bottom: 22px;
+      transition: background 0.2s;
+    }
+
+    .new-chat-button:hover,
+    .new-chat-button:active {
+      background: #333;
+    }
+
+    .history-heading {
+      color: #888;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 0 8px;
+      margin-bottom: 10px;
+    }
+
+    .chat-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .history-empty {
+      color: #777;
+      font-size: 13px;
+      padding: 10px 8px;
+      line-height: 1.5;
+    }
+
+    .history-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      border-radius: 9px;
+      background: transparent;
+      padding: 4px;
+    }
+
+    .history-item.active {
+      background: #303030;
+    }
+
+    .history-open {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      background: transparent;
+      color: #ddd;
+      text-align: left;
+      padding: 9px 7px;
+      cursor: pointer;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+
+    .history-delete {
+      border: none;
+      background: transparent;
+      color: #888;
+      padding: 8px;
+      border-radius: 7px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .history-delete:hover {
+      color: #ff7777;
+      background: #444;
+    }
+
+    .sidebar-footer {
+      border-top: 1px solid #333;
+      padding: 14px 5px 2px;
+      color: #888;
+      font-size: 12px;
+    }
+
+    /* Main area */
+
+    .main-panel {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
     }
 
     /* Header */
@@ -37,14 +171,31 @@
       padding: 0 18px;
       display: flex;
       align-items: center;
+      gap: 13px;
       border-bottom: 1px solid #333;
       flex-shrink: 0;
+    }
+
+    .menu-button {
+      width: 38px;
+      height: 38px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: #ddd;
+      font-size: 22px;
+      cursor: pointer;
+    }
+
+    .menu-button:hover {
+      background: #333;
     }
 
     .brand {
       display: flex;
       align-items: center;
       gap: 10px;
+      min-width: 0;
     }
 
     .logo {
@@ -57,6 +208,7 @@
       font-size: 18px;
       font-weight: 700;
       color: white;
+      flex-shrink: 0;
     }
 
     .brand h1 {
@@ -108,8 +260,6 @@
       color: #ececec;
     }
 
-    /* Messages */
-
     #chat > div:not(.welcome) {
       line-height: 1.65;
       font-size: 15px;
@@ -127,8 +277,6 @@
       max-width: 850px;
       margin: auto;
     }
-
-    /* Wikipedia toggle */
 
     .mode-row {
       display: flex;
@@ -248,6 +396,45 @@
       transform: scale(0.94);
     }
 
+    /* Mobile sidebar */
+
+    .sidebar-backdrop {
+      display: none;
+    }
+
+    @media (max-width: 699px) {
+      .sidebar {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: min(290px, 85vw);
+        transform: translateX(-100%);
+        transition: transform 0.25s ease;
+      }
+
+      .sidebar.open {
+        transform: translateX(0);
+      }
+
+      .sidebar-close {
+        display: block;
+        border: none;
+        background: transparent;
+        color: #aaa;
+        font-size: 22px;
+        cursor: pointer;
+      }
+
+      .sidebar-backdrop.show {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.55);
+        z-index: 15;
+      }
+    }
+
     @media (min-width: 700px) {
       .header {
         padding: 0 28px;
@@ -266,65 +453,104 @@
 
 <body>
 
-  <main class="app">
+  <div class="app">
 
-    <header class="header">
-      <div class="brand">
-        <div class="logo">A</div>
-        <h1>Astra AI <span>· By Abhinav</span></h1>
-      </div>
-    </header>
+    <!-- Chat history sidebar -->
+    <aside class="sidebar" id="sidebar">
 
-    <section id="chat" class="chat">
-
-      <div class="welcome">
-        <div class="welcome-icon">✦</div>
-        <h2>How can I help?</h2>
+      <div class="sidebar-top">
+        <div class="sidebar-title">Astra AI</div>
+        <button class="sidebar-close" id="sidebar-close" aria-label="Close sidebar">×</button>
       </div>
 
-    </section>
+      <button class="new-chat-button" id="new-chat-button">
+        ＋ New Chat
+      </button>
 
-    <footer class="input-area">
+      <div class="history-heading">YOUR CHATS</div>
 
-      <div class="composer">
+      <div class="chat-list" id="chat-list">
+        <div class="history-empty">Your conversations will appear here.</div>
+      </div>
 
-        <div class="mode-row">
-          <label class="wiki-toggle" for="wiki-toggle">
-            <span>🌐 Wikipedia</span>
+      <div class="sidebar-footer">
+        Astra AI · By Abhinav
+      </div>
 
-            <input
-              type="checkbox"
-              id="wiki-toggle"
-              aria-label="Enable Wikipedia search"
-            >
+    </aside>
 
-            <span class="switch"></span>
-          </label>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+    <!-- Main chat area -->
+    <main class="main-panel">
+
+      <header class="header">
+
+        <button
+          class="menu-button"
+          id="sidebar-toggle"
+          aria-label="Open chat history"
+        >☰</button>
+
+        <div class="brand">
+          <div class="logo">A</div>
+          <h1>Astra AI <span>· By Abhinav</span></h1>
         </div>
 
-        <form id="chat-form" class="input-box">
+      </header>
 
-          <input
-            id="message"
-            type="text"
-            placeholder="Ask anything..."
-            autocomplete="off"
-            required
-          >
+      <section id="chat" class="chat">
 
-          <button
-            type="submit"
-            class="send-button"
-            aria-label="Send message"
-          >↑</button>
+        <div class="welcome">
+          <div class="welcome-icon">✦</div>
+          <h2>How can I help?</h2>
+        </div>
 
-        </form>
+      </section>
 
-      </div>
+      <footer class="input-area">
 
-    </footer>
+        <div class="composer">
 
-  </main>
+          <div class="mode-row">
+            <label class="wiki-toggle" for="wiki-toggle">
+              <span>🌐 Wikipedia</span>
+
+              <input
+                type="checkbox"
+                id="wiki-toggle"
+                aria-label="Enable Wikipedia search"
+              >
+
+              <span class="switch"></span>
+            </label>
+          </div>
+
+          <form id="chat-form" class="input-box">
+
+            <input
+              id="message"
+              type="text"
+              placeholder="Ask anything..."
+              autocomplete="off"
+              required
+            >
+
+            <button
+              type="submit"
+              class="send-button"
+              aria-label="Send message"
+            >↑</button>
+
+          </form>
+
+        </div>
+
+      </footer>
+
+    </main>
+
+  </div>
 
   <script src="app.js"></script>
 
