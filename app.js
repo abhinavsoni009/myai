@@ -1,10 +1,13 @@
 
-import { pipeline, env } from "@huggingface/transformers";
-
-const MODEL = "onnx-community/SmolLM2-360M-Instruct-ONNX";
 const STORAGE_KEY = "astra_ai_conversations_v1";
 
-let generator = null;
+// Run AI inference in a separate background thread.
+const aiWorker = new Worker(
+  new URL("./ai-worker.js", import.meta.url),
+  { type: "module" }
+);
+
+let workerRequestId = 0;
 let isGenerating = false;
 let conversations = [];
 let currentConversationId = null;
@@ -568,63 +571,16 @@ async function searchWikipedia(prompt) {
 }
 
 // ----------------------------------------
-// LOCAL AI - CPU WASM CONFIGURATION
+// LOCAL AI - BACKGROUND WORKER
 // ----------------------------------------
 
-async function loadModel() {
-  if (generator) return;
-
-  const loadingMessage = addMessage(
-    "Loading Astra AI... Please wait.",
-    "ai"
-  );
-
-  try {
-    env.useBrowserCache = true;
-    env.useWasmCache = true;
-
-    env.allowLocalModels = true;
-    env.allowRemoteModels = false;
-
-    // Model files are packaged in the app's public/models folder.
-    env.localModelPath = "/models/";
-
-    // Use an absolute URL so Capacitor does not resolve it
-    // relative to the JavaScript /assets/ directory.
-    env.backends.onnx.wasm.wasmPaths = "/wasm/";
-
-    // CPU WASM configuration.
-    env.backends.onnx.wasm.proxy = false;
-
-    generator = await pipeline(
-      "text-generation",
-      MODEL,
-      {
-        device: "wasm",
-        dtype: "q4"
-      }
-    );
-
-    loadingMessage.textContent =
-      "Astra AI 🧠 is ready!";
-
-  } catch (error) {
-    console.error("Model loading error:", error);
-
-    loadingMessage.textContent =
-      "Local model loading failed: " + error.message;
-
-    throw error;
-  }
-}
-
-async function askLocalAI(prompt, research = null) {
-  await loadModel();
-
+function askLocalAI(prompt, research = null, onStatus = () => {}) {
   const conversation = getCurrentConversation();
 
   if (!conversation) {
-    throw new Error("No active conversation.");
+    return Promise.reject(
+      new Error("No active conversation.")
+    );
   }
 
   const recentHistory = [
@@ -643,23 +599,48 @@ async function askLocalAI(prompt, research = null) {
       "\n\nAnswer naturally using this research. Stay on topic.";
   }
 
-  const result = await generator(recentHistory, {
-    max_new_tokens: 72,
-    temperature: 0.5,
-    do_sample: true
+  const id = ++workerRequestId;
+
+  return new Promise((resolve, reject) => {
+    function cleanup() {
+      aiWorker.removeEventListener("message", handleMessage);
+      aiWorker.removeEventListener("error", handleError);
+    }
+
+    function handleMessage(event) {
+      const data = event.data;
+
+      if (data.id !== id) return;
+
+      if (data.type === "status") {
+        onStatus(data.message);
+        return;
+      }
+
+      cleanup();
+
+      if (data.type === "result") {
+        resolve(data.answer);
+      } else if (data.type === "error") {
+        reject(new Error(data.error));
+      }
+    }
+
+    function handleError(event) {
+      cleanup();
+      reject(
+        new Error(event.message || "AI worker failed.")
+      );
+    }
+
+    aiWorker.addEventListener("message", handleMessage);
+    aiWorker.addEventListener("error", handleError);
+
+    aiWorker.postMessage({
+      id,
+      messages: recentHistory
+    });
   });
-
-  const generated = result[0].generated_text;
-
-  let answer = Array.isArray(generated)
-    ? generated[generated.length - 1].content
-    : generated;
-
-  if (!answer || typeof answer !== "string") {
-    throw new Error("Could not read the AI response.");
-  }
-
-  return answer.trim();
 }
 
 // ----------------------------------------
@@ -737,7 +718,8 @@ async function sendMessage() {
       }
 
       if (!research) {
-        const answer = "I couldn't find a suitable Wikipedia article.";
+        const answer =
+          "I couldn't find a suitable Wikipedia article.";
 
         saveMessage("assistant", answer);
         loadingMessage.textContent = answer;
@@ -750,7 +732,10 @@ async function sendMessage() {
 
     let answer = await askLocalAI(
       remainingPrompt || prompt,
-      research
+      research,
+      status => {
+        loadingMessage.textContent = status;
+      }
     );
 
     if (mathAnswer) {
@@ -815,4 +800,3 @@ if (wikiToggle) {
 // ----------------------------------------
 
 loadConversations();
-  
