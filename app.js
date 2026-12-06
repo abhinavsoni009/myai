@@ -29,6 +29,7 @@ IDENTITY RULES:
   }
 ];
 
+// Display messages.
 function addMessage(text, sender) {
   const message = document.createElement("div");
 
@@ -55,7 +56,7 @@ function addMessage(text, sender) {
   return message;
 }
 
-// Detect questions about Astra AI's creator.
+// Creator question detection.
 function isCreatorQuestion(prompt) {
   const text = prompt.toLowerCase();
 
@@ -68,27 +69,26 @@ function isCreatorQuestion(prompt) {
   );
 }
 
-// Detect a basic arithmetic expression at the beginning.
+// Basic maths detection.
 function extractMath(prompt) {
   const match = prompt.match(
-    /^\s*(?:what is\s+)?(\d+(?:\.\d+)?(?:\s*[+\-*/×÷]\s*\d+(?:\.\d+)?)+)/i
+    /^\s*(?:(?:what is|calculate|compute|solve)\s+)?(\d+(?:\.\d+)?(?:\s*[+\-*/×÷]\s*\d+(?:\.\d+)?)+)/i
   );
 
   if (!match) return null;
 
   const expression = match[1];
-  const remaining = prompt.slice(match[0].length)
+
+  const remaining = prompt
+    .slice(match[0].length)
     .replace(/^\s*(?:and|also)\b/i, "")
     .replace(/^[\s,;?.]+/, "")
     .trim();
 
-  return {
-    expression,
-    remaining
-  };
+  return { expression, remaining };
 }
 
-// Calculate arithmetic with operator precedence.
+// Safe arithmetic parser.
 function calculateMath(expression) {
   const tokens = expression.match(/\d+(?:\.\d+)?|[+\-*/×÷]/g);
 
@@ -157,21 +157,22 @@ function calculateMath(expression) {
   return Number(result.toFixed(10)).toString();
 }
 
-// Decide whether a message looks like a knowledge question.
-function shouldSearchWikipedia(prompt) {
-  return /^(what|who|where|when|why|how|tell me about|explain|define|describe)\b/i
+// Recognize ordinary chat that does not need Wikipedia.
+function isCasualChat(prompt) {
+  return /^(hi|hello|hey|good morning|good afternoon|good evening|thanks|thank you|bye|goodbye|how are you|what's up|tell me a joke)\b/i
     .test(prompt.trim());
 }
 
-// Clean the question before searching Wikipedia.
+// Prepare any kind of topic for Wikipedia search.
 function cleanWikiQuery(prompt) {
   return prompt
-    .replace(/^(what is|what are|who is|who was|where is|where was|when was|why is|why are|how does|how do|how is|tell me about|explain|define|describe)\s+/i, "")
+    .replace(/^(please\s+)?(can you\s+)?(could you\s+)?(tell me about|explain|describe|define|what is|what are|who is|who was|where is|when was|why is|why are|how does|how do|how is|give me information about)\s+/i, "")
+    .replace(/\b(in simple words|in detail|briefly|in short|for beginners|please explain)\b/gi, "")
     .replace(/[?!.,]+$/g, "")
     .trim();
 }
 
-// Search Wikipedia and retrieve an article summary.
+// Search Wikipedia for topics without requiring question words.
 async function searchWikipedia(prompt) {
   const query = cleanWikiQuery(prompt);
 
@@ -215,23 +216,15 @@ async function searchWikipedia(prompt) {
 
   const summaryData = await summaryResponse.json();
 
-  const extract = summaryData.extract;
-
-  if (!extract) return null;
-
-  const source =
-    summaryData.content_urls?.desktop?.page ||
-    "https://en.wikipedia.org/wiki/" +
-    encodeURIComponent(title.replace(/ /g, "_"));
+  if (!summaryData.extract) return null;
 
   return {
-    title,
-    extract: extract.slice(0, 1800),
-    source
+    title: summaryData.title || title,
+    extract: summaryData.extract.slice(0, 1800)
   };
 }
 
-// Load the local AI model.
+// Load local AI model.
 async function loadModel() {
   if (generator) return;
 
@@ -304,34 +297,30 @@ async function sendMessage() {
       return;
     }
 
-    // 2. Basic mathematics.
+    // 2. Mathematics.
     const math = extractMath(prompt);
     let mathAnswer = "";
 
     if (math) {
       const result = calculateMath(math.expression);
-
-      mathAnswer =
-        "🧮 " + math.expression + " = " + result;
+      mathAnswer = "🧮 " + math.expression + " = " + result;
     }
 
-    // 3. Wikipedia knowledge search.
     const remainingPrompt = math
       ? math.remaining
       : prompt;
 
+    // 3. Wikipedia search for almost any topic.
     if (
       remainingPrompt &&
-      shouldSearchWikipedia(remainingPrompt)
+      !isCasualChat(remainingPrompt)
     ) {
       try {
         const wiki = await searchWikipedia(remainingPrompt);
 
         if (wiki) {
           const wikiAnswer =
-            "📚 " + wiki.title + "\n\n" +
-            wiki.extract +
-            "\n\nSource: " + wiki.source;
+            "📚 " + wiki.title + "\n\n" + wiki.extract;
 
           const answer = mathAnswer
             ? mathAnswer + "\n\n" + wikiAnswer
@@ -348,15 +337,10 @@ async function sendMessage() {
 
       } catch (wikiError) {
         console.warn("Wikipedia error:", wikiError);
-
-        if (!mathAnswer) {
-          // Continue to local AI if Wikipedia is unavailable.
-          console.log("Using local AI instead.");
-        }
       }
     }
 
-    // 4. Math-only questions.
+    // 4. Mathematics-only answer.
     if (mathAnswer && !remainingPrompt) {
       history.push({
         role: "assistant",
@@ -367,7 +351,7 @@ async function sendMessage() {
       return;
     }
 
-    // 5. Local AI for general conversations.
+    // 5. Local AI fallback.
     await loadModel();
 
     const recentHistory = [
