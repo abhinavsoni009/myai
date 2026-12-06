@@ -21,38 +21,31 @@ const sidebarBackdrop = document.getElementById("sidebar-backdrop");
 
 const SYSTEM_PROMPT = `You are Astra AI, a friendly and helpful personal AI assistant created by Abhinav Soni.
 
-YOUR IDENTITY:
-- Your name is Astra AI.
-- Your creator is Abhinav Soni.
-- GitHub username: @abhinavsoni009.
+Your name is Astra AI.
+Your creator is Abhinav Soni.
+GitHub username: @abhinavsoni009.
 
-HOW TO RESPOND:
-- Answer the user's actual question directly.
-- Explain concepts in simple, clear language.
-- Be friendly and conversational.
-- Use examples when they help.
-- Use your own knowledge and reasoning.
-- Never pretend to know something you do not know.
-- If research information is provided, use it to improve your answer.
-- Do not simply copy research text. Explain it naturally.
-- Keep answers reasonably concise.`;
+Answer the user's actual question directly.
+Explain concepts clearly and simply.
+Be friendly and conversational.
+Use your own knowledge and reasoning.
+Never pretend to know something you do not know.
+Use research information when provided.
+Explain research naturally instead of copying it.
+Keep answers reasonably concise.`;
 
-// --------------------------------------------------
+// ----------------------------------------
 // CONVERSATION STORAGE
-// --------------------------------------------------
+// ----------------------------------------
 
 function createId() {
-  if (crypto.randomUUID) {
-    return crypto.randomUUID();
-  }
-
   return Date.now().toString(36) +
     Math.random().toString(36).slice(2);
 }
 
 function getCurrentConversation() {
   return conversations.find(
-    item => item.id === currentConversationId
+    c => c.id === currentConversationId
   );
 }
 
@@ -63,7 +56,7 @@ function saveConversations() {
       JSON.stringify(conversations)
     );
   } catch (error) {
-    console.error("Could not save conversations:", error);
+    console.error("Storage error:", error);
   }
 }
 
@@ -75,15 +68,15 @@ function loadConversations() {
       const parsed = JSON.parse(saved);
 
       if (Array.isArray(parsed)) {
-        conversations = parsed.filter(item =>
-          item &&
-          typeof item.id === "string" &&
-          Array.isArray(item.messages)
+        conversations = parsed.filter(c =>
+          c &&
+          typeof c.id === "string" &&
+          Array.isArray(c.messages)
         );
       }
     }
   } catch (error) {
-    console.error("Could not load conversations:", error);
+    console.error("Loading chats failed:", error);
     conversations = [];
   }
 
@@ -96,15 +89,26 @@ function loadConversations() {
     wikiToggle.checked = !!conversations[0].wikiEnabled;
   } else {
     createNewChat();
+    return;
   }
 
   renderHistory();
   renderCurrentChat();
 }
 
-// --------------------------------------------------
-// CREATE AND SWITCH CHATS
-// --------------------------------------------------
+// ----------------------------------------
+// SIDEBAR
+// ----------------------------------------
+
+function openSidebar() {
+  sidebar.classList.add("open");
+  sidebarBackdrop.classList.add("visible");
+}
+
+function closeSidebar() {
+  sidebar.classList.remove("open");
+  sidebarBackdrop.classList.remove("visible");
+}
 
 function createNewChat() {
   if (isGenerating) return;
@@ -132,7 +136,7 @@ function switchChat(id) {
   if (isGenerating) return;
 
   const conversation = conversations.find(
-    item => item.id === id
+    c => c.id === id
   );
 
   if (!conversation) return;
@@ -145,69 +149,68 @@ function switchChat(id) {
   closeSidebar();
 }
 
-// --------------------------------------------------
-// RENAME CHATS
-// --------------------------------------------------
+// ----------------------------------------
+// RENAME CHAT
+// ----------------------------------------
 
 function renameChat(id) {
   if (isGenerating) return;
 
   const conversation = conversations.find(
-    item => item.id === id
+    c => c.id === id
   );
 
   if (!conversation) return;
 
-  const newTitle = window.prompt(
+  const name = prompt(
     "Enter a new chat name:",
     conversation.title || "New Chat"
   );
 
-  if (newTitle === null) return;
+  if (name === null) return;
 
-  const trimmedTitle = newTitle.trim();
+  const trimmed = name.trim();
 
-  if (!trimmedTitle) {
-    window.alert("Chat name cannot be empty.");
+  if (!trimmed) {
+    alert("Chat name cannot be empty.");
     return;
   }
 
-  conversation.title = trimmedTitle.slice(0, 50);
+  conversation.title = trimmed.slice(0, 50);
   conversation.updatedAt = Date.now();
 
   saveConversations();
   renderHistory();
 }
 
-// --------------------------------------------------
-// DELETE CHATS
-// --------------------------------------------------
+// ----------------------------------------
+// DELETE CHAT
+// ----------------------------------------
 
 function deleteChat(id) {
   if (isGenerating) return;
 
   const conversation = conversations.find(
-    item => item.id === id
+    c => c.id === id
   );
 
   if (!conversation) return;
 
-  const confirmed = window.confirm(
-    `Delete "${conversation.title}"? This cannot be undone.`
-  );
-
-  if (!confirmed) return;
+  if (!confirm(
+    `Delete "${conversation.title}"?`
+  )) return;
 
   conversations = conversations.filter(
-    item => item.id !== id
+    c => c.id !== id
   );
 
   if (currentConversationId === id) {
+    currentConversationId = null;
+
     if (conversations.length > 0) {
       currentConversationId = conversations[0].id;
       wikiToggle.checked = !!conversations[0].wikiEnabled;
     } else {
-      currentConversationId = null;
       createNewChat();
       return;
     }
@@ -218,9 +221,9 @@ function deleteChat(id) {
   renderCurrentChat();
 }
 
-// --------------------------------------------------
-// CHAT HISTORY SIDEBAR
-// --------------------------------------------------
+// ----------------------------------------
+// RENDER CHAT HISTORY
+// ----------------------------------------
 
 function renderHistory() {
   chatList.innerHTML = "";
@@ -248,7 +251,6 @@ function renderHistory() {
     const openButton = document.createElement("button");
     openButton.className = "history-open";
     openButton.textContent = conversation.title || "New Chat";
-    openButton.title = conversation.title || "New Chat";
     openButton.disabled = isGenerating;
 
     openButton.addEventListener("click", () => {
@@ -258,42 +260,33 @@ function renderHistory() {
     const renameButton = document.createElement("button");
     renameButton.className = "history-rename";
     renameButton.textContent = "✎";
-    renameButton.title = "Rename conversation";
-    renameButton.setAttribute(
-      "aria-label",
-      "Rename conversation"
-    );
-    renameButton.disabled = isGenerating;
+    renameButton.title = "Rename";
 
     renameButton.addEventListener("click", () => {
       renameChat(conversation.id);
     });
 
+    renameButton.disabled = isGenerating;
+
     const deleteButton = document.createElement("button");
     deleteButton.className = "history-delete";
     deleteButton.textContent = "×";
-    deleteButton.title = "Delete conversation";
-    deleteButton.setAttribute(
-      "aria-label",
-      "Delete " + (conversation.title || "conversation")
-    );
-    deleteButton.disabled = isGenerating;
+    deleteButton.title = "Delete";
 
     deleteButton.addEventListener("click", () => {
       deleteChat(conversation.id);
     });
 
-    item.appendChild(openButton);
-    item.appendChild(renameButton);
-    item.appendChild(deleteButton);
+    deleteButton.disabled = isGenerating;
 
+    item.append(openButton, renameButton, deleteButton);
     chatList.appendChild(item);
   });
 }
 
-// --------------------------------------------------
-// DISPLAY MESSAGES
-// --------------------------------------------------
+// ----------------------------------------
+// MESSAGES
+// ----------------------------------------
 
 function addMessage(text, sender) {
   const message = document.createElement("div");
@@ -337,10 +330,8 @@ function renderCurrentChat() {
     const heading = document.createElement("h2");
     heading.textContent = "How can I help?";
 
-    welcome.appendChild(icon);
-    welcome.appendChild(heading);
+    welcome.append(icon, heading);
     chat.appendChild(welcome);
-
     return;
   }
 
@@ -353,10 +344,6 @@ function renderCurrentChat() {
 
   chat.scrollTop = chat.scrollHeight;
 }
-
-// --------------------------------------------------
-// UPDATE CONVERSATION
-// --------------------------------------------------
 
 function saveMessage(role, content) {
   const conversation = getCurrentConversation();
@@ -374,26 +361,24 @@ function saveMessage(role, content) {
     role === "user" &&
     conversation.title === "New Chat"
   ) {
-    conversation.title =
-      content.length > 32
-        ? content.slice(0, 32).trim() + "..."
-        : content;
+    conversation.title = content.length > 32
+      ? content.slice(0, 32).trim() + "..."
+      : content;
   }
 
   saveConversations();
   renderHistory();
 }
 
-// --------------------------------------------------
-// IDENTITY DETECTION
-// --------------------------------------------------
+// ----------------------------------------
+// IDENTITY
+// ----------------------------------------
 
 function isCreatorQuestion(prompt) {
   const text = prompt.toLowerCase().trim();
 
   return (
     /\bwho\b.*\b(created|made|built|developed)\b/.test(text) ||
-    /\bwho are you created by\b/.test(text) ||
     /\b(your creator|your developer|your founder)\b/.test(text) ||
     /\bwho made you\b/.test(text) ||
     /\bwho built you\b/.test(text)
@@ -405,9 +390,9 @@ function isIdentityQuestion(prompt) {
     .test(prompt.trim());
 }
 
-// --------------------------------------------------
-// MATHEMATICS
-// --------------------------------------------------
+// ----------------------------------------
+// CALCULATOR
+// ----------------------------------------
 
 function extractMath(prompt) {
   const match = prompt.match(
@@ -431,19 +416,13 @@ function calculateMath(expression) {
   const tokens = expression.match(/\d+(?:\.\d+)?|[+\-*/×÷]/g);
 
   if (!tokens || tokens.join("") !== expression.replace(/\s/g, "")) {
-    throw new Error("Invalid arithmetic expression.");
+    throw new Error("Invalid expression.");
   }
 
   let position = 0;
 
   function parseNumber() {
-    const value = Number(tokens[position++]);
-
-    if (!Number.isFinite(value)) {
-      throw new Error("Invalid number.");
-    }
-
-    return value;
+    return Number(tokens[position++]);
   }
 
   function parseTerm() {
@@ -457,7 +436,7 @@ function calculateMath(expression) {
       const next = parseNumber();
 
       if ((operator === "/" || operator === "÷") && next === 0) {
-        throw new Error("Division by zero is not allowed.");
+        throw new Error("Division by zero.");
       }
 
       value = (operator === "*" || operator === "×")
@@ -489,15 +468,15 @@ function calculateMath(expression) {
   const result = parseExpression();
 
   if (position !== tokens.length || !Number.isFinite(result)) {
-    throw new Error("Could not calculate this expression.");
+    throw new Error("Could not calculate.");
   }
 
   return Number(result.toFixed(10)).toString();
 }
 
-// --------------------------------------------------
+// ----------------------------------------
 // WIKIPEDIA
-// --------------------------------------------------
+// ----------------------------------------
 
 function cleanWikipediaText(text) {
   return text
@@ -517,15 +496,10 @@ function getWikipediaTopic(prompt) {
 
 async function fetchWithTimeout(url, timeout = 20000) {
   const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    timeout
-  );
+  const timer = setTimeout(() => controller.abort(), timeout);
 
   try {
-    return await fetch(url, {
-      signal: controller.signal
-    });
+    return await fetch(url, { signal: controller.signal });
   } finally {
     clearTimeout(timer);
   }
@@ -535,12 +509,10 @@ async function searchWikipedia(prompt) {
   const topic = getWikipediaTopic(prompt);
 
   if (!topic) {
-    throw new Error("I couldn't identify a topic to search for.");
+    throw new Error("Could not identify a topic.");
   }
 
-  const searchURL = new URL(
-    "https://en.wikipedia.org/w/api.php"
-  );
+  const searchURL = new URL("https://en.wikipedia.org/w/api.php");
 
   searchURL.search = new URLSearchParams({
     action: "query",
@@ -554,21 +526,17 @@ async function searchWikipedia(prompt) {
   const searchResponse = await fetchWithTimeout(searchURL);
 
   if (!searchResponse.ok) {
-    throw new Error("Wikipedia search returned an error.");
+    throw new Error("Wikipedia search failed.");
   }
 
   const searchData = await searchResponse.json();
   const results = searchData.query?.search || [];
 
-  if (results.length === 0) {
-    return null;
-  }
+  if (results.length === 0) return null;
 
   const title = results[0].title;
 
-  const articleURL = new URL(
-    "https://en.wikipedia.org/w/api.php"
-  );
+  const articleURL = new URL("https://en.wikipedia.org/w/api.php");
 
   articleURL.search = new URLSearchParams({
     action: "query",
@@ -592,7 +560,7 @@ async function searchWikipedia(prompt) {
   const page = Object.values(pages)[0];
 
   if (!page || !page.extract) {
-    throw new Error("Wikipedia returned an empty article.");
+    throw new Error("Wikipedia article was empty.");
   }
 
   return {
@@ -601,9 +569,9 @@ async function searchWikipedia(prompt) {
   };
 }
 
-// --------------------------------------------------
-// LOCAL AI MODEL
-// --------------------------------------------------
+// ----------------------------------------
+// LOCAL AI
+// ----------------------------------------
 
 async function loadModel() {
   if (generator) return;
@@ -625,9 +593,7 @@ async function loadModel() {
     generator = await pipeline(
       "text-generation",
       MODEL,
-      {
-        dtype: "q4"
-      }
+      { dtype: "q4" }
     );
 
     loadingMessage.textContent = "Astra AI 🧠 is ready!";
@@ -636,8 +602,7 @@ async function loadModel() {
     console.error("Model loading error:", error);
 
     loadingMessage.textContent =
-      "Model loading failed: " +
-      (error.message || String(error));
+      "Model loading failed: " + error.message;
 
     throw error;
   }
@@ -653,13 +618,8 @@ async function askLocalAI(prompt, research = null) {
   }
 
   const recentHistory = [
-    {
-      role: "system",
-      content: SYSTEM_PROMPT
-    },
-    ...conversation.messages
-      .slice(-6)
-      .map(message => ({ ...message }))
+    { role: "system", content: SYSTEM_PROMPT },
+    ...conversation.messages.slice(-6).map(m => ({ ...m }))
   ];
 
   if (research && recentHistory.length > 1) {
@@ -668,11 +628,9 @@ async function askLocalAI(prompt, research = null) {
     lastMessage.content =
       "User's question: " + prompt +
       "\n\nWIKIPEDIA RESEARCH:\n" +
-      "Article title: " + research.title + "\n\n" +
-      research.extract +
-      "\n\nINSTRUCTIONS: Answer the user's question using the research above. " +
-      "Explain it naturally in your own words. Do not answer with an unrelated topic. " +
-      "Do not invent information that is not supported by the research.";
+      "Article title: " + research.title +
+      "\n\n" + research.extract +
+      "\n\nAnswer naturally using this research. Stay on topic.";
   }
 
   const result = await generator(recentHistory, {
@@ -683,13 +641,9 @@ async function askLocalAI(prompt, research = null) {
 
   const generated = result[0].generated_text;
 
-  let answer;
-
-  if (Array.isArray(generated)) {
-    answer = generated[generated.length - 1].content;
-  } else {
-    answer = generated;
-  }
+  let answer = Array.isArray(generated)
+    ? generated[generated.length - 1].content
+    : generated;
 
   if (!answer || typeof answer !== "string") {
     throw new Error("Could not read the AI response.");
@@ -698,22 +652,20 @@ async function askLocalAI(prompt, research = null) {
   return answer.trim();
 }
 
-// --------------------------------------------------
-// MAIN MESSAGE HANDLER
-// --------------------------------------------------
+// ----------------------------------------
+// SEND MESSAGE
+// ----------------------------------------
 
 async function sendMessage() {
   const prompt = input.value.trim();
 
   if (!prompt || isGenerating) return;
 
-  const conversation = getCurrentConversation();
-
-  if (!conversation) return;
+  if (!getCurrentConversation()) return;
 
   input.value = "";
-
   isGenerating = true;
+
   renderHistory();
 
   addMessage(prompt, "user");
@@ -733,7 +685,7 @@ async function sendMessage() {
 
     if (isIdentityQuestion(prompt)) {
       const answer =
-        "I'm Astra AI! 🧠 Your personal AI assistant, created by Abhinav Soni. I use my own local AI model and can also use Wikipedia when that option is enabled.";
+        "I'm Astra AI! 🧠 Your personal AI assistant, created by Abhinav Soni. I use my own local AI model and can also use Wikipedia when enabled.";
 
       saveMessage("assistant", answer);
       loadingMessage.textContent = answer;
@@ -744,13 +696,12 @@ async function sendMessage() {
     let mathAnswer = "";
 
     if (math) {
-      const calculated = calculateMath(math.expression);
-      mathAnswer = "🧮 " + math.expression + " = " + calculated;
+      mathAnswer =
+        "🧮 " + math.expression + " = " +
+        calculateMath(math.expression);
     }
 
-    const remainingPrompt = math
-      ? math.remaining
-      : prompt;
+    const remainingPrompt = math ? math.remaining : prompt;
 
     if (mathAnswer && !remainingPrompt) {
       saveMessage("assistant", mathAnswer);
@@ -761,17 +712,15 @@ async function sendMessage() {
     let research = null;
 
     if (wikiToggle.checked) {
-      loadingMessage.textContent =
-        "🌐 Searching Wikipedia...";
+      loadingMessage.textContent = "🌐 Searching Wikipedia...";
 
       try {
         research = await searchWikipedia(remainingPrompt);
-
-      } catch (wikiError) {
-        console.error("Wikipedia error:", wikiError);
+      } catch (error) {
+        console.error("Wikipedia error:", error);
 
         const answer =
-          "I couldn't access Wikipedia right now. Please check your internet connection and try again, or turn Wikipedia OFF to use my local AI.";
+          "I couldn't access Wikipedia. Check your internet connection or turn Wikipedia OFF.";
 
         saveMessage("assistant", answer);
         loadingMessage.textContent = answer;
@@ -779,8 +728,7 @@ async function sendMessage() {
       }
 
       if (!research) {
-        const answer =
-          "I couldn't find a suitable Wikipedia article for that topic. Try rephrasing your question.";
+        const answer = "I couldn't find a suitable Wikipedia article.";
 
         saveMessage("assistant", answer);
         loadingMessage.textContent = answer;
@@ -791,13 +739,10 @@ async function sendMessage() {
         "📚 Found " + research.title + ". Preparing an answer...";
     }
 
-    const aiPrompt = remainingPrompt || prompt;
-
-    if (!research) {
-      loadingMessage.textContent = "Thinking...";
-    }
-
-    let answer = await askLocalAI(aiPrompt, research);
+    let answer = await askLocalAI(
+      remainingPrompt || prompt,
+      research
+    );
 
     if (mathAnswer) {
       answer = mathAnswer + "\n\n" + answer;
@@ -818,19 +763,14 @@ async function sendMessage() {
   }
 }
 
-// --------------------------------------------------
-// SIDEBAR CONTROLS
-// --------------------------------------------------
+// ----------------------------------------
+// BUTTON EVENT LISTENERS
+// ----------------------------------------
 
-function openSidebar() {
-  sidebar.classList.add("open");
-  sidebarBackdrop.classList.add("show");
-}
-
-function closeSidebar() {
-  sidebar.classList.remove("open");
-  sidebarBackdrop.classList.remove("show");
-}
+form.addEventListener("submit", event => {
+  event.preventDefault();
+  sendMessage();
+});
 
 newChatButton.addEventListener("click", createNewChat);
 
@@ -849,13 +789,8 @@ wikiToggle.addEventListener("change", () => {
   saveConversations();
 });
 
-// --------------------------------------------------
-// START ASTRA
-// --------------------------------------------------
-
-form.addEventListener("submit", event => {
-  event.preventDefault();
-  sendMessage();
-});
+// ----------------------------------------
+// START ASTRA AI
+// ----------------------------------------
 
 loadConversations();
