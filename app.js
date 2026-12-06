@@ -26,6 +26,7 @@ function addMessage(text, sender) {
   message.style.maxWidth = "85%";
   message.style.width = "fit-content";
   message.style.whiteSpace = "pre-wrap";
+  message.style.overflowWrap = "anywhere";
 
   if (sender === "user") {
     message.style.background = "#3730a3";
@@ -67,9 +68,13 @@ async function loadModel() {
     );
 
     loadingMessage.textContent = "Astra AI 🧠 is ready!";
+
   } catch (error) {
+    console.error("Model loading error:", error);
+
     loadingMessage.textContent =
-      "Model loading failed. Please refresh and try again.";
+      "Model loading failed: " +
+      (error.message || String(error));
 
     throw error;
   }
@@ -95,7 +100,6 @@ async function sendMessage() {
   try {
     await loadModel();
 
-    // Keep only the latest conversation messages.
     const recentHistory = [
       history[0],
       ...history.slice(-4)
@@ -129,10 +133,10 @@ async function sendMessage() {
     loadingMessage.textContent = answer;
 
   } catch (error) {
-    console.error(error);
+    console.error("Astra AI error:", error);
 
     loadingMessage.textContent =
-      "Sorry! Something went wrong. Please try again.";
+      "Error: " + (error.message || String(error));
 
     if (history[history.length - 1]?.role === "user") {
       history.pop();
