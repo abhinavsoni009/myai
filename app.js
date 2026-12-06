@@ -93,6 +93,7 @@ function loadConversations() {
 
   if (conversations.length > 0) {
     currentConversationId = conversations[0].id;
+    wikiToggle.checked = !!conversations[0].wikiEnabled;
   } else {
     createNewChat();
   }
@@ -102,7 +103,7 @@ function loadConversations() {
 }
 
 // --------------------------------------------------
-// CREATE, SWITCH AND DELETE CHATS
+// CREATE AND SWITCH CHATS
 // --------------------------------------------------
 
 function createNewChat() {
@@ -137,13 +138,50 @@ function switchChat(id) {
   if (!conversation) return;
 
   currentConversationId = id;
-
   wikiToggle.checked = !!conversation.wikiEnabled;
 
   renderHistory();
   renderCurrentChat();
   closeSidebar();
 }
+
+// --------------------------------------------------
+// RENAME CHATS
+// --------------------------------------------------
+
+function renameChat(id) {
+  if (isGenerating) return;
+
+  const conversation = conversations.find(
+    item => item.id === id
+  );
+
+  if (!conversation) return;
+
+  const newTitle = window.prompt(
+    "Enter a new chat name:",
+    conversation.title || "New Chat"
+  );
+
+  if (newTitle === null) return;
+
+  const trimmedTitle = newTitle.trim();
+
+  if (!trimmedTitle) {
+    window.alert("Chat name cannot be empty.");
+    return;
+  }
+
+  conversation.title = trimmedTitle.slice(0, 50);
+  conversation.updatedAt = Date.now();
+
+  saveConversations();
+  renderHistory();
+}
+
+// --------------------------------------------------
+// DELETE CHATS
+// --------------------------------------------------
 
 function deleteChat(id) {
   if (isGenerating) return;
@@ -165,11 +203,11 @@ function deleteChat(id) {
   );
 
   if (currentConversationId === id) {
-    currentConversationId = null;
-
     if (conversations.length > 0) {
       currentConversationId = conversations[0].id;
+      wikiToggle.checked = !!conversations[0].wikiEnabled;
     } else {
+      currentConversationId = null;
       createNewChat();
       return;
     }
@@ -217,6 +255,20 @@ function renderHistory() {
       switchChat(conversation.id);
     });
 
+    const renameButton = document.createElement("button");
+    renameButton.className = "history-rename";
+    renameButton.textContent = "✎";
+    renameButton.title = "Rename conversation";
+    renameButton.setAttribute(
+      "aria-label",
+      "Rename conversation"
+    );
+    renameButton.disabled = isGenerating;
+
+    renameButton.addEventListener("click", () => {
+      renameChat(conversation.id);
+    });
+
     const deleteButton = document.createElement("button");
     deleteButton.className = "history-delete";
     deleteButton.textContent = "×";
@@ -232,6 +284,7 @@ function renderHistory() {
     });
 
     item.appendChild(openButton);
+    item.appendChild(renameButton);
     item.appendChild(deleteButton);
 
     chatList.appendChild(item);
@@ -669,7 +722,6 @@ async function sendMessage() {
   const loadingMessage = addMessage("Thinking...", "ai");
 
   try {
-    // 1. Creator questions.
     if (isCreatorQuestion(prompt)) {
       const answer =
         "I was created by Abhinav Soni! 🧠\n\nGitHub: @abhinavsoni009\nhttps://github.com/abhinavsoni009";
@@ -679,7 +731,6 @@ async function sendMessage() {
       return;
     }
 
-    // 2. Identity questions.
     if (isIdentityQuestion(prompt)) {
       const answer =
         "I'm Astra AI! 🧠 Your personal AI assistant, created by Abhinav Soni. I use my own local AI model and can also use Wikipedia when that option is enabled.";
@@ -689,7 +740,6 @@ async function sendMessage() {
       return;
     }
 
-    // 3. Mathematics.
     const math = extractMath(prompt);
     let mathAnswer = "";
 
@@ -702,14 +752,12 @@ async function sendMessage() {
       ? math.remaining
       : prompt;
 
-    // 4. Maths-only answer.
     if (mathAnswer && !remainingPrompt) {
       saveMessage("assistant", mathAnswer);
       loadingMessage.textContent = mathAnswer;
       return;
     }
 
-    // 5. Wikipedia research.
     let research = null;
 
     if (wikiToggle.checked) {
@@ -743,7 +791,6 @@ async function sendMessage() {
         "📚 Found " + research.title + ". Preparing an answer...";
     }
 
-    // 6. Local AI response.
     const aiPrompt = remainingPrompt || prompt;
 
     if (!research) {
@@ -771,45 +818,4 @@ async function sendMessage() {
   }
 }
 
-// --------------------------------------------------
-// SIDEBAR CONTROLS
-// --------------------------------------------------
-
-function openSidebar() {
-  sidebar.classList.add("open");
-  sidebarBackdrop.classList.add("show");
-}
-
-function closeSidebar() {
-  sidebar.classList.remove("open");
-  sidebarBackdrop.classList.remove("show");
-}
-
-newChatButton.addEventListener("click", createNewChat);
-
-sidebarToggle.addEventListener("click", openSidebar);
-
-sidebarClose.addEventListener("click", closeSidebar);
-
-sidebarBackdrop.addEventListener("click", closeSidebar);
-
-// Save the Wikipedia setting for the current conversation.
-wikiToggle.addEventListener("change", () => {
-  const conversation = getCurrentConversation();
-
-  if (!conversation) return;
-
-  conversation.wikiEnabled = wikiToggle.checked;
-  saveConversations();
-});
-
-// --------------------------------------------------
-// START ASTRA
-// --------------------------------------------------
-
-form.addEventListener("submit", event => {
-  event.preventDefault();
-  sendMessage();
-});
-
-loadConversations();
+// ----------------------------------
