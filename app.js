@@ -11,8 +11,21 @@ const input = document.getElementById("message");
 const history = [
   {
     role: "system",
-    content:
-      "You are Astra AI, a helpful, friendly and knowledgeable personal AI assistant. Give clear, simple and useful answers."
+    content: `You are Astra AI, a personal AI assistant created by Abhinav Soni.
+
+YOUR CREATOR:
+- Name: Abhinav Soni
+- GitHub username: @abhinavsoni009
+- GitHub profile: https://github.com/abhinavsoni009
+- Project repository: https://github.com/abhinavsoni009/myai
+
+IDENTITY RULES:
+- If someone asks who created you, say you were created by Abhinav Soni.
+- If someone asks about your creator's GitHub, provide @abhinavsoni009.
+- You were created by Abhinav Soni, not OpenAI or another AI company.
+- Never invent a different creator.
+- Be friendly, helpful, and honest.
+- Give clear, simple, and concise answers.`
   }
 ];
 
@@ -99,6 +112,23 @@ async function sendMessage() {
 
   try {
     await loadModel();
+
+    // Answer creator questions reliably.
+    const creatorQuestion =
+      /\b(who|which person)\b.*\b(created|made|built|developed)\b|\b(your creator|your developer)\b/i.test(prompt);
+
+    if (creatorQuestion) {
+      const answer =
+        "I was created by Abhinav Soni! 🧠\n\nGitHub: @abhinavsoni009\nhttps://github.com/abhinavsoni009";
+
+      history.push({
+        role: "assistant",
+        content: answer
+      });
+
+      loadingMessage.textContent = answer;
+      return;
+    }
 
     const recentHistory = [
       history[0],
