@@ -88,6 +88,34 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Install Custom Astra App Icons
+        run: |
+          mkdir -p /tmp/astra-icons
+          unzip -q IconKitchen-Output.zip -d /tmp/astra-icons
+
+          RES_DIR=$(find /tmp/astra-icons -type d -name res -print -quit)
+
+          if [ -n "$RES_DIR" ]; then
+            cp -R "$RES_DIR/." android/app/src/main/res/
+          else
+            FOUND=0
+
+            while IFS= read -r -d '' dir; do
+              FOUND=1
+              folder=$(basename "$dir")
+              mkdir -p "android/app/src/main/res/$folder"
+              cp -R "$dir/." "android/app/src/main/res/$folder/"
+            done < <(find /tmp/astra-icons -type d -name "mipmap-*" -print0)
+
+            if [ "$FOUND" -eq 0 ]; then
+              echo "No Android icon resource folders found in ZIP."
+              exit 1
+            fi
+          fi
+
+          echo "Custom icon resources installed:"
+          find android/app/src/main/res -maxdepth 2 -name "ic_launcher*" -print
+
       - name: Build APK
         run: |
           cd android
