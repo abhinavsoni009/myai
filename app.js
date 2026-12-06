@@ -58,7 +58,7 @@ function addMessage(text, sender) {
 
 // Creator question detection.
 function isCreatorQuestion(prompt) {
-  const text = prompt.toLowerCase();
+  const text = prompt.toLowerCase().trim();
 
   return (
     /\bwho\b.*\b(created|made|built|developed)\b/.test(text) ||
@@ -67,6 +67,14 @@ function isCreatorQuestion(prompt) {
     /\bwho made you\b/.test(text) ||
     /\bwho built you\b/.test(text)
   );
+}
+
+// Identity question detection.
+function isIdentityQuestion(prompt) {
+  const text = prompt.toLowerCase().trim();
+
+  return /^(who are you|what are you|introduce yourself|tell me about yourself|what is your name|what's your name|whats your name|your name)\s*[?.!]*$/i
+    .test(text);
 }
 
 // Basic maths detection.
@@ -307,7 +315,21 @@ async function sendMessage() {
       return;
     }
 
-    // 2. Mathematics.
+    // 2. Identity questions.
+    if (isIdentityQuestion(prompt)) {
+      const answer =
+        "I'm Astra AI! 🧠 Your personal AI assistant, created by Abhinav Soni. I can answer questions, perform calculations, and search Wikipedia for information.";
+
+      history.push({
+        role: "assistant",
+        content: answer
+      });
+
+      loadingMessage.textContent = answer;
+      return;
+    }
+
+    // 3. Mathematics.
     const math = extractMath(prompt);
     let mathAnswer = "";
 
@@ -320,7 +342,7 @@ async function sendMessage() {
       ? math.remaining
       : prompt;
 
-    // 3. Wikipedia search.
+    // 4. Wikipedia search.
     if (
       remainingPrompt &&
       !isCasualChat(remainingPrompt)
@@ -350,7 +372,7 @@ async function sendMessage() {
       }
     }
 
-    // 4. Mathematics-only answer.
+    // 5. Mathematics-only answer.
     if (mathAnswer && !remainingPrompt) {
       history.push({
         role: "assistant",
@@ -361,7 +383,7 @@ async function sendMessage() {
       return;
     }
 
-    // 5. Local AI fallback.
+    // 6. Local AI fallback.
     await loadModel();
 
     const recentHistory = [
