@@ -157,13 +157,13 @@ function calculateMath(expression) {
   return Number(result.toFixed(10)).toString();
 }
 
-// Recognize ordinary chat that does not need Wikipedia.
+// Recognize ordinary chat.
 function isCasualChat(prompt) {
   return /^(hi|hello|hey|good morning|good afternoon|good evening|thanks|thank you|bye|goodbye|how are you|what's up|tell me a joke)\b/i
     .test(prompt.trim());
 }
 
-// Prepare any kind of topic for Wikipedia search.
+// Prepare topic for Wikipedia search.
 function cleanWikiQuery(prompt) {
   return prompt
     .replace(/^(please\s+)?(can you\s+)?(could you\s+)?(tell me about|explain|describe|define|what is|what are|who is|who was|where is|when was|why is|why are|how does|how do|how is|give me information about)\s+/i, "")
@@ -172,7 +172,15 @@ function cleanWikiQuery(prompt) {
     .trim();
 }
 
-// Search Wikipedia for topics without requiring question words.
+// Remove source and read-more lines from Wikipedia text.
+function cleanWikipediaText(text) {
+  return text
+    .replace(/^\s*(source|sources|read more|external links?)\s*:\s*.*$/gim, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+// Search Wikipedia.
 async function searchWikipedia(prompt) {
   const query = cleanWikiQuery(prompt);
 
@@ -220,7 +228,9 @@ async function searchWikipedia(prompt) {
 
   return {
     title: summaryData.title || title,
-    extract: summaryData.extract.slice(0, 1800)
+    extract: cleanWikipediaText(
+      summaryData.extract.slice(0, 1800)
+    )
   };
 }
 
@@ -310,7 +320,7 @@ async function sendMessage() {
       ? math.remaining
       : prompt;
 
-    // 3. Wikipedia search for almost any topic.
+    // 3. Wikipedia search.
     if (
       remainingPrompt &&
       !isCasualChat(remainingPrompt)
