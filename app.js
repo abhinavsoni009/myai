@@ -1,5 +1,5 @@
 
-const MODEL = "onnx-community/Qwen2.5-0.5B-Instruct";
+const MODEL = "onnx-community/SmolLM2-360M-Instruct";
 
 let generator = null;
 let isGenerating = false;
@@ -11,7 +11,8 @@ const input = document.getElementById("message");
 const history = [
   {
     role: "system",
-    content: "You are MYAI, a helpful, friendly and knowledgeable personal AI assistant. Give clear and useful answers."
+    content:
+      "You are Astra AI, a helpful, friendly and knowledgeable personal AI assistant. Give clear, simple and useful answers."
   }
 ];
 
@@ -43,28 +44,35 @@ function addMessage(text, sender) {
 async function loadModel() {
   if (generator) return;
 
-  addMessage(
-  "Loading Astra AI by Abhinav Soni... The first download may take a while. Please keep this page open.",
-  "ai"
-);
-
-  const { pipeline, env } = await import(
-    "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1"
+  const loadingMessage = addMessage(
+    "Loading Astra AI... First download may take a while.",
+    "ai"
   );
 
-  env.useBrowserCache = true;
-  env.useWasmCache = true;
-  env.allowLocalModels = false;
+  try {
+    const { pipeline, env } = await import(
+      "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1"
+    );
 
-  generator = await pipeline(
-    "text-generation",
-    MODEL,
-    {
-      dtype: "q4"
-    }
-  );
+    env.useBrowserCache = true;
+    env.useWasmCache = true;
+    env.allowLocalModels = false;
 
-  addMessage("Astra AI 🧠", "ai");
+    generator = await pipeline(
+      "text-generation",
+      MODEL,
+      {
+        dtype: "q4"
+      }
+    );
+
+    loadingMessage.textContent = "Astra AI 🧠 is ready!";
+  } catch (error) {
+    loadingMessage.textContent =
+      "Model loading failed. Please refresh and try again.";
+
+    throw error;
+  }
 }
 
 async function sendMessage() {
@@ -82,15 +90,18 @@ async function sendMessage() {
 
   isGenerating = true;
 
-  const loadingMessage = addMessage(
-    "Thinking...",
-    "ai"
-  );
+  const loadingMessage = addMessage("Thinking...", "ai");
 
   try {
     await loadModel();
 
-    const result = await generator(history, {
+    // Keep only the latest conversation messages.
+    const recentHistory = [
+      history[0],
+      ...history.slice(-4)
+    ];
+
+    const result = await generator(recentHistory, {
       max_new_tokens: 48,
       temperature: 0.7,
       do_sample: true
@@ -101,8 +112,7 @@ async function sendMessage() {
     let answer;
 
     if (Array.isArray(generated)) {
-      const lastMessage = generated[generated.length - 1];
-      answer = lastMessage.content;
+      answer = generated[generated.length - 1].content;
     } else {
       answer = generated;
     }
@@ -122,7 +132,7 @@ async function sendMessage() {
     console.error(error);
 
     loadingMessage.textContent =
-      "Sorry! Model loading or generation failed. Please try again.";
+      "Sorry! Something went wrong. Please try again.";
 
     if (history[history.length - 1]?.role === "user") {
       history.pop();
