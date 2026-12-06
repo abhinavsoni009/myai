@@ -65,27 +65,27 @@ jobs:
         run: |
           mkdir -p public/wasm
 
-          echo "Searching for JSEP WASM runtime files..."
+          echo "Searching for ONNX WASM runtime files..."
 
-          WASM_MJS=$(find node_modules -type f \
-            -name "ort-wasm-simd-threaded.jsep.mjs" -print -quit)
-
-          WASM_BINARY=$(find node_modules -type f \
-            -name "ort-wasm-simd-threaded.jsep.wasm" -print -quit)
-
-          if [ -z "$WASM_MJS" ] || [ -z "$WASM_BINARY" ]; then
-            echo "Required JSEP WASM files were not found."
-            echo "Available WASM files:"
-            find node_modules -type f \
-              -name "ort-wasm-simd-threaded*" -print
-            exit 1
-          fi
-
-          cp "$WASM_MJS" public/wasm/
-          cp "$WASM_BINARY" public/wasm/
+          find node_modules -type f \
+            \( -name "ort-wasm-simd-threaded*.mjs" \
+            -o -name "ort-wasm-simd-threaded*.wasm" \) \
+            -print0 | while IFS= read -r -d '' file; do
+              cp -n "$file" public/wasm/
+            done
 
           echo "Packaged WASM files:"
           ls -lh public/wasm/
+
+          if [ ! -f public/wasm/ort-wasm-simd-threaded.asyncify.mjs ]; then
+            echo "ERROR: Asyncify runtime was not found!"
+            exit 1
+          fi
+
+          if [ ! -f public/wasm/ort-wasm-simd-threaded.asyncify.wasm ]; then
+            echo "ERROR: Asyncify WASM binary was not found!"
+            exit 1
+          fi
 
       - name: Build web application
         run: npm run build
