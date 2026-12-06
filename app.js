@@ -815,4 +815,17 @@ if (sidebarBackdrop) {
 
 if (wikiToggle) {
   wikiToggle.addEventListener("change", () => {
-    const conversation = getCurrentConver
+    const conversation = getCurrentConversation();
+
+    if (!conversation) return;
+
+    conversation.wikiEnabled = wikiToggle.checked;
+    saveConversations();
+  });
+}
+
+// ----------------------------------------
+// START ASTRA AI
+// ----------------------------------------
+
+loadConversations();
