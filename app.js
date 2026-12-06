@@ -22,8 +22,9 @@ YOUR CREATOR:
 IDENTITY RULES:
 - Your creator is Abhinav Soni.
 - Never claim another person or company created you.
-- If asked about your creator, provide accurate information.
 - Be friendly, helpful, and honest.
+- Answer every part of the user's question.
+- If you don't know something, admit it.
 - Give clear, simple, and concise answers.`
   }
 ];
@@ -56,25 +57,181 @@ function addMessage(text, sender) {
 
 // Detect questions about Astra AI's creator.
 function isCreatorQuestion(prompt) {
-  const text = prompt.toLowerCase().replace(/[?!.,]/g, " ");
+  const text = prompt.toLowerCase();
 
-  const creatorPatterns = [
-    /\bwho\b.*\b(created|made|built|developed|programmed)\b/,
-    /\b(who|what person)\b.*\b(your creator|your developer)\b/,
-    /\b(who|what person)\b.*\bbehind\b.*\bastra\b/,
-    /\b(your creator|your developer|your founder)\b/,
-    /\bwho made you\b/,
-    /\bwho built you\b/,
-    /\bwho created you\b/,
-    /\bwho developed you\b/,
-    /\bwho are you created by\b/,
-    /\bcreated by whom\b/,
-    /\bwho is your owner\b/
-  ];
-
-  return creatorPatterns.some(pattern => pattern.test(text));
+  return (
+    /\bwho\b.*\b(created|made|built|developed)\b/.test(text) ||
+    /\bwho are you created by\b/.test(text) ||
+    /\b(your creator|your developer|your founder)\b/.test(text) ||
+    /\bwho made you\b/.test(text) ||
+    /\bwho built you\b/.test(text)
+  );
 }
 
+// Detect a basic arithmetic expression at the beginning.
+function extractMath(prompt) {
+  const match = prompt.match(
+    /^\s*(?:what is\s+)?(\d+(?:\.\d+)?(?:\s*[+\-*/×÷]\s*\d+(?:\.\d+)?)+)/i
+  );
+
+  if (!match) return null;
+
+  const expression = match[1];
+  const remaining = prompt.slice(match[0].length)
+    .replace(/^\s*(?:and|also)\b/i, "")
+    .replace(/^[\s,;?.]+/, "")
+    .trim();
+
+  return {
+    expression,
+    remaining
+  };
+}
+
+// Calculate arithmetic with operator precedence.
+function calculateMath(expression) {
+  const tokens = expression.match(/\d+(?:\.\d+)?|[+\-*/×÷]/g);
+
+  if (!tokens || tokens.join("") !== expression.replace(/\s/g, "")) {
+    throw new Error("Invalid arithmetic expression.");
+  }
+
+  let position = 0;
+
+  function parseNumber() {
+    const value = Number(tokens[position++]);
+
+    if (!Number.isFinite(value)) {
+      throw new Error("Invalid number.");
+    }
+
+    return value;
+  }
+
+  function parseTerm() {
+    let value = parseNumber();
+
+    while (
+      position < tokens.length &&
+      ["*", "/", "×", "÷"].includes(tokens[position])
+    ) {
+      const operator = tokens[position++];
+      const next = parseNumber();
+
+      if ((operator === "/" || operator === "÷") && next === 0) {
+        throw new Error("Division by zero is not allowed.");
+      }
+
+      value = (operator === "*" || operator === "×")
+        ? value * next
+        : value / next;
+    }
+
+    return value;
+  }
+
+  function parseExpression() {
+    let value = parseTerm();
+
+    while (
+      position < tokens.length &&
+      ["+", "-"].includes(tokens[position])
+    ) {
+      const operator = tokens[position++];
+      const next = parseTerm();
+
+      value = operator === "+"
+        ? value + next
+        : value - next;
+    }
+
+    return value;
+  }
+
+  const result = parseExpression();
+
+  if (position !== tokens.length || !Number.isFinite(result)) {
+    throw new Error("Could not calculate this expression.");
+  }
+
+  return Number(result.toFixed(10)).toString();
+}
+
+// Decide whether a message looks like a knowledge question.
+function shouldSearchWikipedia(prompt) {
+  return /^(what|who|where|when|why|how|tell me about|explain|define|describe)\b/i
+    .test(prompt.trim());
+}
+
+// Clean the question before searching Wikipedia.
+function cleanWikiQuery(prompt) {
+  return prompt
+    .replace(/^(what is|what are|who is|who was|where is|where was|when was|why is|why are|how does|how do|how is|tell me about|explain|define|describe)\s+/i, "")
+    .replace(/[?!.,]+$/g, "")
+    .trim();
+}
+
+// Search Wikipedia and retrieve an article summary.
+async function searchWikipedia(prompt) {
+  const query = cleanWikiQuery(prompt);
+
+  if (!query) return null;
+
+  const searchURL = new URL(
+    "https://en.wikipedia.org/w/api.php"
+  );
+
+  searchURL.search = new URLSearchParams({
+    action: "query",
+    list: "search",
+    srsearch: query,
+    srlimit: "1",
+    format: "json",
+    origin: "*"
+  });
+
+  const searchResponse = await fetch(searchURL);
+
+  if (!searchResponse.ok) {
+    throw new Error("Wikipedia search is unavailable.");
+  }
+
+  const searchData = await searchResponse.json();
+  const firstResult = searchData.query?.search?.[0];
+
+  if (!firstResult) return null;
+
+  const title = firstResult.title;
+
+  const summaryURL =
+    "https://en.wikipedia.org/api/rest_v1/page/summary/" +
+    encodeURIComponent(title);
+
+  const summaryResponse = await fetch(summaryURL);
+
+  if (!summaryResponse.ok) {
+    throw new Error("Could not retrieve the Wikipedia article.");
+  }
+
+  const summaryData = await summaryResponse.json();
+
+  const extract = summaryData.extract;
+
+  if (!extract) return null;
+
+  const source =
+    summaryData.content_urls?.desktop?.page ||
+    "https://en.wikipedia.org/wiki/" +
+    encodeURIComponent(title.replace(/ /g, "_"));
+
+  return {
+    title,
+    extract: extract.slice(0, 1800),
+    source
+  };
+}
+
+// Load the local AI model.
 async function loadModel() {
   if (generator) return;
 
@@ -113,6 +270,7 @@ async function loadModel() {
   }
 }
 
+// Main message handler.
 async function sendMessage() {
   const prompt = input.value.trim();
 
@@ -132,7 +290,7 @@ async function sendMessage() {
 
   try {
 
-    // Handle creator questions directly.
+    // 1. Creator questions.
     if (isCreatorQuestion(prompt)) {
       const answer =
         "I was created by Abhinav Soni! 🧠\n\nGitHub: @abhinavsoni009\nhttps://github.com/abhinavsoni009";
@@ -146,6 +304,70 @@ async function sendMessage() {
       return;
     }
 
+    // 2. Basic mathematics.
+    const math = extractMath(prompt);
+    let mathAnswer = "";
+
+    if (math) {
+      const result = calculateMath(math.expression);
+
+      mathAnswer =
+        "🧮 " + math.expression + " = " + result;
+    }
+
+    // 3. Wikipedia knowledge search.
+    const remainingPrompt = math
+      ? math.remaining
+      : prompt;
+
+    if (
+      remainingPrompt &&
+      shouldSearchWikipedia(remainingPrompt)
+    ) {
+      try {
+        const wiki = await searchWikipedia(remainingPrompt);
+
+        if (wiki) {
+          const wikiAnswer =
+            "📚 " + wiki.title + "\n\n" +
+            wiki.extract +
+            "\n\nSource: " + wiki.source;
+
+          const answer = mathAnswer
+            ? mathAnswer + "\n\n" + wikiAnswer
+            : wikiAnswer;
+
+          history.push({
+            role: "assistant",
+            content: answer
+          });
+
+          loadingMessage.textContent = answer;
+          return;
+        }
+
+      } catch (wikiError) {
+        console.warn("Wikipedia error:", wikiError);
+
+        if (!mathAnswer) {
+          // Continue to local AI if Wikipedia is unavailable.
+          console.log("Using local AI instead.");
+        }
+      }
+    }
+
+    // 4. Math-only questions.
+    if (mathAnswer && !remainingPrompt) {
+      history.push({
+        role: "assistant",
+        content: mathAnswer
+      });
+
+      loadingMessage.textContent = mathAnswer;
+      return;
+    }
+
+    // 5. Local AI for general conversations.
     await loadModel();
 
     const recentHistory = [
@@ -171,6 +393,10 @@ async function sendMessage() {
 
     if (!answer || typeof answer !== "string") {
       throw new Error("Could not read the AI response.");
+    }
+
+    if (mathAnswer) {
+      answer = mathAnswer + "\n\n" + answer;
     }
 
     history.push({
