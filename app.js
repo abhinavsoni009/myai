@@ -23,11 +23,12 @@ HOW TO RESPOND:
 - Answer the user's actual question directly.
 - Explain concepts in simple, clear language.
 - Be friendly and conversational.
-- Use examples when they help.
+- Use examples when helpful.
 - Use your own knowledge and reasoning.
 - Never pretend to know something you do not know.
-- If research information is provided, use it to improve your answer.
-- Do not simply copy research text. Explain it naturally.
+- When Wikipedia research is provided, use it as the main source of facts.
+- Explain researched information in your own words.
+- Do not invent facts or change the meaning of research.
 - Keep answers reasonably concise.`
   }
 ];
@@ -174,8 +175,39 @@ function cleanWikipediaText(text) {
     .trim();
 }
 
-// Search Wikipedia.
+// Turn a question into a useful Wikipedia search phrase.
+function getWikipediaTopic(prompt) {
+  return prompt
+    .trim()
+    .replace(/^(please\s+)?(can you\s+)?/i, "")
+    .replace(/^(what is|what are|who is|who are|explain|describe|define|tell me about|give me information about|information about)\s+/i, "")
+    .replace(/[?!.]+$/g, "")
+    .trim();
+}
+
+// Fetch with a timeout so searches cannot hang indefinitely.
+async function fetchWithTimeout(url, timeout = 20000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+
+  try {
+    return await fetch(url, {
+      signal: controller.signal
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Search Wikipedia and retrieve the article extract.
 async function searchWikipedia(prompt) {
+  const topic = getWikipediaTopic(prompt);
+
+  if (!topic) {
+    throw new Error("I couldn't identify a topic to search for.");
+  }
+
+  // Search for the topic.
   const searchURL = new URL(
     "https://en.wikipedia.org/w/api.php"
   );
@@ -183,44 +215,60 @@ async function searchWikipedia(prompt) {
   searchURL.search = new URLSearchParams({
     action: "query",
     list: "search",
-    srsearch: prompt,
-    srlimit: "1",
+    srsearch: topic,
+    srlimit: "3",
     format: "json",
     origin: "*"
   });
 
-  const searchResponse = await fetch(searchURL);
+  const searchResponse = await fetchWithTimeout(searchURL);
 
   if (!searchResponse.ok) {
-    throw new Error("Wikipedia search is unavailable.");
+    throw new Error("Wikipedia search returned an error.");
   }
 
   const searchData = await searchResponse.json();
-  const firstResult = searchData.query?.search?.[0];
+  const results = searchData.query?.search || [];
 
-  if (!firstResult) return null;
-
-  const title = firstResult.title;
-
-  const summaryURL =
-    "https://en.wikipedia.org/api/rest_v1/page/summary/" +
-    encodeURIComponent(title);
-
-  const summaryResponse = await fetch(summaryURL);
-
-  if (!summaryResponse.ok) {
-    throw new Error("Could not retrieve the Wikipedia article.");
+  if (results.length === 0) {
+    return null;
   }
 
-  const summaryData = await summaryResponse.json();
+  // Retrieve actual article text from the best search result.
+  const title = results[0].title;
 
-  if (!summaryData.extract) return null;
+  const articleURL = new URL(
+    "https://en.wikipedia.org/w/api.php"
+  );
+
+  articleURL.search = new URLSearchParams({
+    action: "query",
+    prop: "extracts",
+    titles: title,
+    explaintext: "1",
+    exintro: "1",
+    exchars: "3500",
+    format: "json",
+    origin: "*"
+  });
+
+  const articleResponse = await fetchWithTimeout(articleURL);
+
+  if (!articleResponse.ok) {
+    throw new Error("Wikipedia article retrieval failed.");
+  }
+
+  const articleData = await articleResponse.json();
+  const pages = articleData.query?.pages || {};
+  const page = Object.values(pages)[0];
+
+  if (!page || !page.extract) {
+    throw new Error("Wikipedia returned an empty article.");
+  }
 
   return {
-    title: summaryData.title || title,
-    extract: cleanWikipediaText(
-      summaryData.extract.slice(0, 1800)
-    )
+    title: page.title || title,
+    extract: cleanWikipediaText(page.extract)
   };
 }
 
@@ -264,32 +312,31 @@ async function loadModel() {
 }
 
 // Generate an answer using Astra's local AI.
-// Research is supplied as additional context when available.
 async function askLocalAI(prompt, research = null) {
   await loadModel();
 
+  // Clone messages so research never changes saved chat history.
   const recentHistory = [
     history[0],
-    ...history.slice(-6)
+    ...history.slice(-6).map(message => ({ ...message }))
   ];
 
-  // Add research to the current user message
-  // without changing the saved conversation history.
   if (research && recentHistory.length > 1) {
     const lastMessage = recentHistory[recentHistory.length - 1];
 
     lastMessage.content =
-      prompt +
-      "\n\nAdditional research information from Wikipedia:\n" +
-      "Article: " + research.title + "\n" +
+      "User's question: " + prompt +
+      "\n\nWIKIPEDIA RESEARCH:\n" +
+      "Article title: " + research.title + "\n\n" +
       research.extract +
-      "\n\nUse this information to answer the user's question naturally. " +
-      "Do not mention source links.";
+      "\n\nINSTRUCTIONS: Answer the user's question using the research above. " +
+      "Explain it naturally in your own words. Do not answer with an unrelated topic. " +
+      "Do not invent information that is not supported by the research.";
   }
 
   const result = await generator(recentHistory, {
-    max_new_tokens: 48,
-    temperature: 0.7,
+    max_new_tokens: 72,
+    temperature: 0.5,
     do_sample: true
   });
 
@@ -329,7 +376,6 @@ async function sendMessage() {
   const loadingMessage = addMessage("Thinking...", "ai");
 
   try {
-
     // 1. Creator questions.
     if (isCreatorQuestion(prompt)) {
       const answer =
@@ -385,39 +431,54 @@ async function sendMessage() {
     // 5. Wikipedia mode.
     let research = null;
 
-    if (wikiToggle.checked) {
+    if (wikiToggle && wikiToggle.checked) {
       loadingMessage.textContent =
         "🌐 Searching Wikipedia...";
 
       try {
         research = await searchWikipedia(remainingPrompt);
 
-        if (research) {
-          loadingMessage.textContent =
-            "📚 Reading " + research.title + "...";
-        } else {
-          loadingMessage.textContent =
-            "No Wikipedia article found. I'll try using my own knowledge...";
-        }
-
       } catch (wikiError) {
-        console.warn("Wikipedia error:", wikiError);
+        console.error("Wikipedia error:", wikiError);
 
-        loadingMessage.textContent =
-          "Wikipedia unavailable. I'll answer using my local AI...";
+        const answer =
+          "I couldn't access Wikipedia right now. Please check your internet connection and try again, or turn Wikipedia OFF to use my local AI.";
+
+        history.push({
+          role: "assistant",
+          content: answer
+        });
+
+        loadingMessage.textContent = answer;
+        return;
       }
+
+      if (!research) {
+        const answer =
+          "I couldn't find a suitable Wikipedia article for that topic. Try rephrasing your question.";
+
+        history.push({
+          role: "assistant",
+          content: answer
+        });
+
+        loadingMessage.textContent = answer;
+        return;
+      }
+
+      loadingMessage.textContent =
+        "📚 Found " + research.title + ". Preparing an answer...";
     }
 
     // 6. Main brain: local AI.
     const aiPrompt = remainingPrompt || prompt;
 
-    loadingMessage.textContent = research
-      ? "🧠 Preparing your answer..."
-      : "Thinking...";
+    if (!research) {
+      loadingMessage.textContent = "Thinking...";
+    }
 
     let answer = await askLocalAI(aiPrompt, research);
 
-    // Include calculator result if the prompt also asked something else.
     if (mathAnswer) {
       answer = mathAnswer + "\n\n" + answer;
     }
