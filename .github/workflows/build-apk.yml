@@ -10,7 +10,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
 
     steps:
       - name: Checkout repository
@@ -35,29 +35,31 @@ jobs:
       - name: Install Node dependencies
         run: npm install --onnxruntime-node-install-cuda=skip
 
-      - name: Download Astra AI model
+      - name: Download Gemma 3 1B Q4F16 model
         run: |
-          pip install huggingface_hub
+          pip install -U huggingface_hub
 
           python - <<'PY'
           from huggingface_hub import snapshot_download
 
           snapshot_download(
-              repo_id="onnx-community/SmolLM2-360M-Instruct-ONNX",
-              local_dir="public/models/onnx-community/SmolLM2-360M-Instruct-ONNX",
+              repo_id="onnx-community/gemma-3-1b-it-ONNX",
+              local_dir="public/models/onnx-community/gemma-3-1b-it-ONNX",
               allow_patterns=[
                   "config.json",
                   "generation_config.json",
-                  "merges.txt",
-                  "quantize_config.json",
                   "special_tokens_map.json",
                   "tokenizer.json",
                   "tokenizer_config.json",
-                  "vocab.json",
-                  "onnx/model_q4.onnx"
+                  "chat_template.jinja",
+                  "onnx/model_q4f16.onnx",
+                  "onnx/model_q4f16.onnx_data"
               ]
           )
           PY
+
+          echo "Gemma model files downloaded:"
+          du -ah public/models/onnx-community/gemma-3-1b-it-ONNX | sort -h | tail -15
 
       - name: Package ONNX WASM runtime
         run: |
@@ -102,6 +104,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Astra-AI-APK
+          name: Astra-AI-Gemma3-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           
