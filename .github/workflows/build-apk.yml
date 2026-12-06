@@ -64,12 +64,12 @@ jobs:
           mkdir -p public/wasm
 
           curl -fL --retry 3 \
-            https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.jsep.mjs \
-            -o public/wasm/ort-wasm-simd-threaded.jsep.mjs
+            https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.asyncify.mjs \
+            -o public/wasm/ort-wasm-simd-threaded.asyncify.mjs
 
           curl -fL --retry 3 \
-            https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.jsep.wasm \
-            -o public/wasm/ort-wasm-simd-threaded.jsep.wasm
+            https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.asyncify.wasm \
+            -o public/wasm/ort-wasm-simd-threaded.asyncify.wasm
 
       - name: Build web application
         run: npm run build
