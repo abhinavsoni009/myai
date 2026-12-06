@@ -102,12 +102,12 @@ function loadConversations() {
 
 function openSidebar() {
   sidebar.classList.add("open");
-  sidebarBackdrop.classList.add("visible");
+  sidebarBackdrop.classList.add("show");
 }
 
 function closeSidebar() {
   sidebar.classList.remove("open");
-  sidebarBackdrop.classList.remove("visible");
+  sidebarBackdrop.classList.remove("show");
 }
 
 function createNewChat() {
@@ -196,9 +196,7 @@ function deleteChat(id) {
 
   if (!conversation) return;
 
-  if (!confirm(
-    `Delete "${conversation.title}"?`
-  )) return;
+  if (!confirm(`Delete "${conversation.title}"?`)) return;
 
   conversations = conversations.filter(
     c => c.id !== id
@@ -261,23 +259,21 @@ function renderHistory() {
     renameButton.className = "history-rename";
     renameButton.textContent = "✎";
     renameButton.title = "Rename";
+    renameButton.disabled = isGenerating;
 
     renameButton.addEventListener("click", () => {
       renameChat(conversation.id);
     });
 
-    renameButton.disabled = isGenerating;
-
     const deleteButton = document.createElement("button");
     deleteButton.className = "history-delete";
     deleteButton.textContent = "×";
     deleteButton.title = "Delete";
+    deleteButton.disabled = isGenerating;
 
     deleteButton.addEventListener("click", () => {
       deleteChat(conversation.id);
     });
-
-    deleteButton.disabled = isGenerating;
 
     item.append(openButton, renameButton, deleteButton);
     chatList.appendChild(item);
@@ -660,7 +656,6 @@ async function sendMessage() {
   const prompt = input.value.trim();
 
   if (!prompt || isGenerating) return;
-
   if (!getCurrentConversation()) return;
 
   input.value = "";
@@ -767,30 +762,43 @@ async function sendMessage() {
 // BUTTON EVENT LISTENERS
 // ----------------------------------------
 
-form.addEventListener("submit", event => {
-  event.preventDefault();
-  sendMessage();
-});
+if (form) {
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    sendMessage();
+  });
+}
 
-newChatButton.addEventListener("click", createNewChat);
+if (newChatButton) {
+  newChatButton.addEventListener("click", createNewChat);
+}
 
-sidebarToggle.addEventListener("click", openSidebar);
+if (sidebarToggle) {
+  sidebarToggle.addEventListener("click", openSidebar);
+}
 
-sidebarClose.addEventListener("click", closeSidebar);
+if (sidebarClose) {
+  sidebarClose.addEventListener("click", closeSidebar);
+}
 
-sidebarBackdrop.addEventListener("click", closeSidebar);
+if (sidebarBackdrop) {
+  sidebarBackdrop.addEventListener("click", closeSidebar);
+}
 
-wikiToggle.addEventListener("change", () => {
-  const conversation = getCurrentConversation();
+if (wikiToggle) {
+  wikiToggle.addEventListener("change", () => {
+    const conversation = getCurrentConversation();
 
-  if (!conversation) return;
+    if (!conversation) return;
 
-  conversation.wikiEnabled = wikiToggle.checked;
-  saveConversations();
-});
+    conversation.wikiEnabled = wikiToggle.checked;
+    saveConversations();
+  });
+}
 
 // ----------------------------------------
 // START ASTRA AI
 // ----------------------------------------
 
 loadConversations();
+        
