@@ -1,7 +1,7 @@
 
 import { pipeline, env } from "@huggingface/transformers";
 
-const MODEL = "onnx-community/SmolLM2-360M-Instruct-ONNX";
+const MODEL = "onnx-community/gemma-3-1b-it-ONNX";
 
 let generator = null;
 let loadingPromise = null;
@@ -27,7 +27,7 @@ async function loadModel() {
       MODEL,
       {
         device: "wasm",
-        dtype: "q4"
+        dtype: "q4f16"
       }
     );
 
@@ -49,7 +49,7 @@ self.addEventListener("message", async (event) => {
     self.postMessage({
       id,
       type: "status",
-      message: "Loading Astra AI..."
+      message: "Loading Gemma 3 1B..."
     });
 
     const model = await loadModel();
@@ -57,13 +57,12 @@ self.addEventListener("message", async (event) => {
     self.postMessage({
       id,
       type: "status",
-      message: "Generating response..."
+      message: "Gemma is generating..."
     });
 
     const result = await model(messages, {
       max_new_tokens: 48,
-      temperature: 0.5,
-      do_sample: true
+      do_sample: false
     });
 
     const generated = result[0].generated_text;
@@ -73,7 +72,7 @@ self.addEventListener("message", async (event) => {
       : generated;
 
     if (!answer || typeof answer !== "string") {
-      throw new Error("Could not read the AI response.");
+      throw new Error("Could not read the Gemma response.");
     }
 
     self.postMessage({
