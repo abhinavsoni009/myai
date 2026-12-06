@@ -818,4 +818,44 @@ async function sendMessage() {
   }
 }
 
-// ----------------------------------
+// --------------------------------------------------
+// SIDEBAR CONTROLS
+// --------------------------------------------------
+
+function openSidebar() {
+  sidebar.classList.add("open");
+  sidebarBackdrop.classList.add("show");
+}
+
+function closeSidebar() {
+  sidebar.classList.remove("open");
+  sidebarBackdrop.classList.remove("show");
+}
+
+newChatButton.addEventListener("click", createNewChat);
+
+sidebarToggle.addEventListener("click", openSidebar);
+
+sidebarClose.addEventListener("click", closeSidebar);
+
+sidebarBackdrop.addEventListener("click", closeSidebar);
+
+wikiToggle.addEventListener("change", () => {
+  const conversation = getCurrentConversation();
+
+  if (!conversation) return;
+
+  conversation.wikiEnabled = wikiToggle.checked;
+  saveConversations();
+});
+
+// --------------------------------------------------
+// START ASTRA
+// --------------------------------------------------
+
+form.addEventListener("submit", event => {
+  event.preventDefault();
+  sendMessage();
+});
+
+loadConversations();
