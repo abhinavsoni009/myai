@@ -1,5 +1,5 @@
 
-const MODEL = "onnx-community/SmolLM2-360M-Instruct";
+const MODEL = "onnx-community/SmolLM2-360M-Instruct-ONNX";
 
 let generator = null;
 let isGenerating = false;
