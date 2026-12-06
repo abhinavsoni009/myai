@@ -568,36 +568,44 @@ async function searchWikipedia(prompt) {
 }
 
 // ----------------------------------------
-// LOCAL AI
+// LOCAL AI - OFFLINE MODEL CONFIGURATION
 // ----------------------------------------
 
 async function loadModel() {
   if (generator) return;
 
   const loadingMessage = addMessage(
-    "Loading Astra AI... First download may take a while.",
+    "Loading Astra AI... Please wait.",
     "ai"
   );
 
   try {
     env.useBrowserCache = true;
     env.useWasmCache = true;
+
     env.allowLocalModels = true;
-    env.allowRemoteModels = true;
+    env.allowRemoteModels = false;
+
+    env.localModelPath = "./models/";
+
+    env.backends.onnx.wasm.wasmPaths = "./wasm/";
 
     generator = await pipeline(
       "text-generation",
       MODEL,
-      { dtype: "q4" }
+      {
+        dtype: "q4"
+      }
     );
 
-    loadingMessage.textContent = "Astra AI 🧠 is ready!";
+    loadingMessage.textContent =
+      "Astra AI 🧠 is ready!";
 
   } catch (error) {
     console.error("Model loading error:", error);
 
     loadingMessage.textContent =
-      "Model loading failed: " + error.message;
+      "Local model loading failed: " + error.message;
 
     throw error;
   }
