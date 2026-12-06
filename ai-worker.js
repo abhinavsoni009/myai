@@ -61,7 +61,7 @@ self.addEventListener("message", async (event) => {
     });
 
     const result = await model(messages, {
-      max_new_tokens: 72,
+      max_new_tokens: 48,
       temperature: 0.5,
       do_sample: true
     });
