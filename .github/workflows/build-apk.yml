@@ -63,20 +63,26 @@ jobs:
         run: |
           mkdir -p public/wasm
 
+          echo "Searching for JSEP WASM runtime files..."
+
           WASM_MJS=$(find node_modules -type f \
-            -name "ort-wasm-simd-threaded.mjs" -print -quit)
+            -name "ort-wasm-simd-threaded.jsep.mjs" -print -quit)
 
           WASM_BINARY=$(find node_modules -type f \
-            -name "ort-wasm-simd-threaded.wasm" -print -quit)
+            -name "ort-wasm-simd-threaded.jsep.wasm" -print -quit)
 
           if [ -z "$WASM_MJS" ] || [ -z "$WASM_BINARY" ]; then
-            echo "ONNX Runtime WASM files were not found."
+            echo "Required JSEP WASM files were not found."
+            echo "Available WASM files:"
+            find node_modules -type f \
+              -name "ort-wasm-simd-threaded*" -print
             exit 1
           fi
 
           cp "$WASM_MJS" public/wasm/
           cp "$WASM_BINARY" public/wasm/
 
+          echo "Packaged WASM files:"
           ls -lh public/wasm/
 
       - name: Build web application
