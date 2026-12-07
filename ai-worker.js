@@ -6,6 +6,7 @@ const MODEL = "onnx-community/SmolLM2-360M-Instruct-ONNX";
 let generator = null;
 let loadingPromise = null;
 let isGenerating = false;
+let modelLoadTime = 0;
 
 // Load and cache the model.
 async function loadModel() {
@@ -13,6 +14,8 @@ async function loadModel() {
   if (loadingPromise) return loadingPromise;
 
   loadingPromise = (async () => {
+    const loadStart = performance.now();
+
     env.useBrowserCache = true;
     env.useWasmCache = true;
 
@@ -31,6 +34,10 @@ async function loadModel() {
         device: "wasm",
         dtype: "q4"
       }
+    );
+
+    modelLoadTime = Math.round(
+      performance.now() - loadStart
     );
 
     return generator;
@@ -62,7 +69,7 @@ function getUserQuestion(messages) {
   return (researchMatch ? researchMatch[1] : content).trim();
 }
 
-// Adapt answer length to the question.
+// Adapt answer length.
 function chooseMaxTokens(question) {
   const q = question.toLowerCase().trim();
 
@@ -72,9 +79,7 @@ function chooseMaxTokens(question) {
   const shortPatterns =
     /^(hi|hello|hey|good morning|good evening|thanks|thank you|bye|goodbye)[!. ]*$/i;
 
-  if (shortPatterns.test(q)) {
-    return 48;
-  }
+  if (shortPatterns.test(q)) return 48;
 
   if (detailedPatterns.test(q)) {
     if (/\b(in detail|comprehensive|complete notes|full explanation|step by step)\b/i.test(q)) {
@@ -84,15 +89,20 @@ function chooseMaxTokens(question) {
     return 176;
   }
 
-  if (q.length > 250) {
-    return 176;
-  }
-
-  if (q.length > 100) {
-    return 128;
-  }
+  if (q.length > 250) return 176;
+  if (q.length > 100) return 128;
 
   return 80;
+}
+
+// Estimate output tokens from the answer.
+function estimateTokens(answer) {
+  if (!answer) return 0;
+
+  return Math.max(
+    1,
+    Math.round(answer.trim().split(/\s+/).length * 1.3)
+  );
 }
 
 // Handle incoming messages.
@@ -111,7 +121,6 @@ self.addEventListener("message", async (event) => {
   isGenerating = true;
 
   try {
-    // Show loading only when the model isn't loaded.
     if (!generator) {
       self.postMessage({
         id,
@@ -131,7 +140,7 @@ self.addEventListener("message", async (event) => {
     const question = getUserQuestion(messages);
     const maxTokens = chooseMaxTokens(question);
 
-    const startTime = performance.now();
+    const generationStart = performance.now();
 
     const result = await model(messages, {
       max_new_tokens: maxTokens,
@@ -139,8 +148,8 @@ self.addEventListener("message", async (event) => {
       repetition_penalty: 1.08
     });
 
-    const duration = Math.round(
-      (performance.now() - startTime) / 1000
+    const generationTimeMs = Math.round(
+      performance.now() - generationStart
     );
 
     const generated = result[0].generated_text;
@@ -153,11 +162,27 @@ self.addEventListener("message", async (event) => {
       throw new Error("Could not read the AI response.");
     }
 
+    const cleanAnswer = answer.trim();
+    const estimatedTokens = estimateTokens(cleanAnswer);
+
+    const tokensPerSecond = generationTimeMs > 0
+      ? Number(
+          (estimatedTokens / (generationTimeMs / 1000)).toFixed(2)
+        )
+      : 0;
+
     self.postMessage({
       id,
       type: "result",
-      answer: answer.trim(),
-      generationTime: duration
+      answer: cleanAnswer,
+
+      diagnostics: {
+        modelLoadTimeMs: modelLoadTime,
+        generationTimeMs,
+        estimatedTokens,
+        tokensPerSecond,
+        maxTokens
+      }
     });
 
   } catch (error) {
