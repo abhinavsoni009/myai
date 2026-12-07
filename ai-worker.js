@@ -5,7 +5,9 @@ const MODEL = "onnx-community/SmolLM2-360M-Instruct-ONNX";
 
 let generator = null;
 let loadingPromise = null;
+let isGenerating = false;
 
+// Load and cache the model.
 async function loadModel() {
   if (generator) return generator;
   if (loadingPromise) return loadingPromise;
@@ -38,11 +40,12 @@ async function loadModel() {
     return await loadingPromise;
   } catch (error) {
     loadingPromise = null;
+    generator = null;
     throw error;
   }
 }
 
-// Find the actual question, including when Wikipedia is enabled.
+// Find the actual user question.
 function getUserQuestion(messages) {
   const lastUserMessage = [...messages]
     .reverse()
@@ -59,7 +62,7 @@ function getUserQuestion(messages) {
   return (researchMatch ? researchMatch[1] : content).trim();
 }
 
-// Automatically estimate how long the answer should be.
+// Adapt answer length to the question.
 function chooseMaxTokens(question) {
   const q = question.toLowerCase().trim();
 
@@ -92,15 +95,30 @@ function chooseMaxTokens(question) {
   return 80;
 }
 
+// Handle incoming messages.
 self.addEventListener("message", async (event) => {
   const { id, messages } = event.data;
 
-  try {
+  if (isGenerating) {
     self.postMessage({
       id,
-      type: "status",
-      message: "Loading Astra AI..."
+      type: "error",
+      error: "Astra is already generating a response."
     });
+    return;
+  }
+
+  isGenerating = true;
+
+  try {
+    // Show loading only when the model isn't loaded.
+    if (!generator) {
+      self.postMessage({
+        id,
+        type: "status",
+        message: "Loading Astra AI..."
+      });
+    }
 
     const model = await loadModel();
 
@@ -113,11 +131,17 @@ self.addEventListener("message", async (event) => {
     const question = getUserQuestion(messages);
     const maxTokens = chooseMaxTokens(question);
 
+    const startTime = performance.now();
+
     const result = await model(messages, {
       max_new_tokens: maxTokens,
       do_sample: false,
       repetition_penalty: 1.08
     });
+
+    const duration = Math.round(
+      (performance.now() - startTime) / 1000
+    );
 
     const generated = result[0].generated_text;
 
@@ -132,7 +156,8 @@ self.addEventListener("message", async (event) => {
     self.postMessage({
       id,
       type: "result",
-      answer: answer.trim()
+      answer: answer.trim(),
+      generationTime: duration
     });
 
   } catch (error) {
@@ -141,5 +166,8 @@ self.addEventListener("message", async (event) => {
       type: "error",
       error: error.message || String(error)
     });
+
+  } finally {
+    isGenerating = false;
   }
 });
