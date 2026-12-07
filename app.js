@@ -148,6 +148,7 @@ function loadConversations() {
   renderCurrentChat();
 }
 
+
 // ----------------------------------------
 // SIDEBAR
 // ----------------------------------------
@@ -201,6 +202,7 @@ function switchChat(id) {
   closeSidebar();
 }
 
+
 // ----------------------------------------
 // RENAME CHAT
 // ----------------------------------------
@@ -234,6 +236,7 @@ function renameChat(id) {
   saveConversations();
   renderHistory();
 }
+
 
 // ----------------------------------------
 // DELETE CHAT
@@ -270,6 +273,7 @@ function deleteChat(id) {
   renderHistory();
   renderCurrentChat();
 }
+
 
 // ----------------------------------------
 // RENDER CHAT HISTORY
@@ -331,6 +335,7 @@ function renderHistory() {
     chatList.appendChild(item);
   });
 }
+
 
 // ----------------------------------------
 // MESSAGES
@@ -418,6 +423,62 @@ function saveMessage(role, content) {
   renderHistory();
 }
 
+
+// ----------------------------------------
+// PERFORMANCE DISPLAY
+// ----------------------------------------
+
+function formatDuration(milliseconds) {
+  if (
+    typeof milliseconds !== "number" ||
+    !Number.isFinite(milliseconds) ||
+    milliseconds < 0
+  ) {
+    return "N/A";
+  }
+
+  const seconds = milliseconds / 1000;
+
+  if (seconds < 60) {
+    return seconds.toFixed(2) + "s";
+  }
+
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = Math.floor(seconds % 60);
+
+  return minutes + "m " + remainingSeconds + "s";
+}
+
+function formatPerformanceDiagnostics(diagnostics) {
+  if (!diagnostics) return "";
+
+  const loadTime = formatDuration(
+    diagnostics.modelLoadTimeMs
+  );
+
+  const generationTime = formatDuration(
+    diagnostics.generationTimeMs
+  );
+
+  const tokens =
+    typeof diagnostics.estimatedTokens === "number"
+      ? "~" + diagnostics.estimatedTokens
+      : "N/A";
+
+  const speed =
+    typeof diagnostics.tokensPerSecond === "number" &&
+    Number.isFinite(diagnostics.tokensPerSecond)
+      ? diagnostics.tokensPerSecond.toFixed(2) + " tokens/s"
+      : "N/A";
+
+  return (
+    "\n\n⚡ Performance\n" +
+    "Model load: " + loadTime + "\n" +
+    "Generation: " + generationTime + "\n" +
+    "Output tokens: " + tokens + "\n" +
+    "Speed: " + speed
+  );
+}
 // ----------------------------------------
 // IDENTITY
 // ----------------------------------------
@@ -447,6 +508,7 @@ function isIdentityQuestion(prompt) {
   return /^(who are you|what are you|introduce yourself|tell me about yourself|what is your name|what's your name|whats your name|your name)\s*[?.!]*$/i
     .test(prompt.trim());
 }
+
 
 // ----------------------------------------
 // CALCULATOR
@@ -531,6 +593,7 @@ function calculateMath(expression) {
 
   return Number(result.toFixed(10)).toString();
 }
+
 
 // ----------------------------------------
 // WIKIPEDIA
@@ -627,6 +690,7 @@ async function searchWikipedia(prompt) {
   };
 }
 
+
 // ----------------------------------------
 // LOCAL AI - BACKGROUND WORKER
 // ----------------------------------------
@@ -677,7 +741,10 @@ function askLocalAI(prompt, research = null, onStatus = () => {}) {
       cleanup();
 
       if (data.type === "result") {
-        resolve(data.answer);
+        resolve({
+          answer: data.answer,
+          diagnostics: data.diagnostics || null
+        });
       } else if (data.type === "error") {
         reject(new Error(data.error));
       }
@@ -699,6 +766,7 @@ function askLocalAI(prompt, research = null, onStatus = () => {}) {
     });
   });
 }
+
 
 // ----------------------------------------
 // SEND MESSAGE
@@ -796,7 +864,7 @@ async function sendMessage() {
         "📚 Found " + research.title + ". Preparing an answer...";
     }
 
-    let answer = await askLocalAI(
+    const result = await askLocalAI(
       remainingPrompt || prompt,
       research,
       status => {
@@ -804,12 +872,20 @@ async function sendMessage() {
       }
     );
 
+    let answer = result.answer;
+
     if (mathAnswer) {
       answer = mathAnswer + "\n\n" + answer;
     }
 
+    // Save only the actual answer, not the performance details.
     saveMessage("assistant", answer);
-    loadingMessage.textContent = answer;
+
+    // Display performance information separately in the chat bubble.
+    const performanceText =
+      formatPerformanceDiagnostics(result.diagnostics);
+
+    loadingMessage.textContent = answer + performanceText;
 
   } catch (error) {
     console.error("Astra AI error:", error);
@@ -822,6 +898,7 @@ async function sendMessage() {
     renderHistory();
   }
 }
+
 
 // ----------------------------------------
 // BUTTON EVENT LISTENERS
@@ -860,6 +937,7 @@ if (wikiToggle) {
     saveConversations();
   });
 }
+
 
 // ----------------------------------------
 // START ASTRA AI
